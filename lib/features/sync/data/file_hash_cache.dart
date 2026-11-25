@@ -95,13 +95,11 @@ final class FileHashCache implements HashCache {
       '${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
     );
     try {
+      final keys = _entries.keys.toList()..sort();
       await temp.writeAsString(
         jsonEncode({
           'version': version,
-          'entries': {
-            for (final entry in _entries.entries)
-              entry.key: entry.value.toJson(),
-          },
+          'entries': {for (final key in keys) key: _entries[key]!.toJson()},
         }),
         flush: true,
       );
