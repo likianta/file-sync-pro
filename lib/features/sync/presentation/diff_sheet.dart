@@ -99,15 +99,95 @@ class _DiffSheetBody extends StatelessWidget {
         Expanded(
           child: plan == null
               ? const Center(child: Text('Nothing to compare yet.'))
-              : _DiffList(plan: plan, scrollController: scrollController),
+              : _DiffTable(plan: plan, scrollController: scrollController),
         ),
       ],
     );
   }
 }
 
-class _DiffList extends StatelessWidget {
-  const _DiffList({required this.plan, required this.scrollController});
+/// One row of the Left / Action / Right table.
+final class _DiffItem {
+  const _DiffItem({
+    required this.path,
+    required this.kind,
+    required this.isDirectory,
+    this.leftExists = false,
+    this.rightExists = false,
+    this.detail,
+  });
+
+  factory _DiffItem.fromAction(SyncAction action) {
+    return _DiffItem(
+      path: action.path,
+      kind: switch (action.kind) {
+        SyncActionKind.createLeft => _DiffItemKind.createLeft,
+        SyncActionKind.updateLeft => _DiffItemKind.updateLeft,
+        SyncActionKind.deleteLeft => _DiffItemKind.deleteLeft,
+        SyncActionKind.createRight => _DiffItemKind.createRight,
+        SyncActionKind.updateRight => _DiffItemKind.updateRight,
+        SyncActionKind.deleteRight => _DiffItemKind.deleteRight,
+      },
+      isDirectory: action.isDirectory,
+    );
+  }
+
+  factory _DiffItem.fromConflict(SyncConflict conflict) {
+    return _DiffItem(
+      path: conflict.path,
+      kind: _DiffItemKind.conflict,
+      isDirectory: conflict.isDirectory,
+      leftExists: conflict.aEntry != null,
+      rightExists: conflict.bEntry != null,
+      detail: '${conflict.reason.name} · keeps the local copy',
+    );
+  }
+
+  final String path;
+  final _DiffItemKind kind;
+  final bool isDirectory;
+  final bool leftExists;
+  final bool rightExists;
+  final String? detail;
+
+  /// The side that already holds the path; the action moves it to the other
+  /// side. Deletes name the side that loses the file.
+  bool get showsLeft => switch (kind) {
+    _DiffItemKind.createRight ||
+    _DiffItemKind.updateRight ||
+    _DiffItemKind.deleteLeft => true,
+    _DiffItemKind.conflict => leftExists,
+    _ => false,
+  };
+
+  bool get showsRight => switch (kind) {
+    _DiffItemKind.createLeft ||
+    _DiffItemKind.updateLeft ||
+    _DiffItemKind.deleteRight => true,
+    _DiffItemKind.conflict => rightExists,
+    _ => false,
+  };
+
+  String get label => isDirectory ? '$path/' : path;
+}
+
+enum _DiffItemKind {
+  createLeft('<+', Color(0xFF2EA121)),
+  updateLeft('<=', Color(0xFF3370FF)),
+  deleteLeft('<-', Color(0xFFD83931)),
+  createRight('+>', Color(0xFF2EA121)),
+  updateRight('=>', Color(0xFF3370FF)),
+  deleteRight('->', Color(0xFFD83931)),
+  conflict('!=', Color(0xFFD4A106));
+
+  const _DiffItemKind(this.symbol, this.color);
+
+  final String symbol;
+  final Color color;
+}
+
+class _DiffTable extends StatelessWidget {
+  const _DiffTable({required this.plan, required this.scrollController});
 
   final SyncPlan plan;
   final ScrollController scrollController;
@@ -116,272 +196,184 @@ class _DiffList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uploads = plan.actions
-        .where(
-          (action) =>
-              action.kind == SyncActionKind.createRight ||
-              action.kind == SyncActionKind.updateRight,
-        )
-        .toList();
-    final downloads = plan.actions
-        .where(
-          (action) =>
-              action.kind == SyncActionKind.createLeft ||
-              action.kind == SyncActionKind.updateLeft,
-        )
-        .toList();
-    final deletes = plan.actions.where((action) => action.isDelete).toList();
+    final theme = Theme.of(context);
+    final items = <_DiffItem>[
+      for (final action in plan.actions) _DiffItem.fromAction(action),
+      for (final conflict in plan.conflicts) _DiffItem.fromConflict(conflict),
+    ]..sort((x, y) => x.path.compareTo(y.path));
 
-    final rows = <Widget>[];
-    void addSection(
-      String title,
-      IconData icon,
-      Color color,
-      List<SyncAction> actions,
-      String label,
-    ) {
-      if (actions.isEmpty) return;
-      rows.add(
-        _SectionHeader(
-          title: '$title (${actions.length})',
-          icon: icon,
-          color: color,
-        ),
-      );
-      for (final action in actions.take(_limit)) {
-        rows.add(
-          _ActionRow(
-            key: ValueKey<String>('diff.action.${action.path}'),
-            path: action.path,
-            label: label,
-            color: color,
-          ),
-        );
-      }
-    }
-
-    addSection(
-      'Upload to peer',
-      Icons.arrow_upward,
-      const Color(0xFF2EA121),
-      uploads,
-      'push',
-    );
-    addSection(
-      'Download to this machine',
-      Icons.arrow_downward,
-      const Color(0xFF3370FF),
-      downloads,
-      'pull',
-    );
-    addSection(
-      'Delete',
-      Icons.delete_outline,
-      const Color(0xFFD83931),
-      deletes,
-      'delete',
-    );
-
-    if (plan.conflicts.isNotEmpty) {
-      rows.add(
-        _SectionHeader(
-          title: 'Conflicts (${plan.conflicts.length})',
-          icon: Icons.warning_amber_outlined,
-          color: const Color(0xFFD4A106),
-        ),
-      );
-      for (final conflict in plan.conflicts.take(_limit)) {
-        rows.add(
-          _ConflictRow(
-            key: ValueKey<String>('diff.conflict.${conflict.path}'),
-            conflict: conflict,
-          ),
-        );
-      }
-    }
-
-    if (plan.actions.isEmpty && plan.conflicts.isEmpty) {
+    if (items.isEmpty) {
       return Center(
         child: Text(
           'Both sides are already in sync.',
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       );
     }
 
-    return ListView(
-      controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
+    final visible = items.take(_limit).toList();
+    final truncated = items.length > _limit;
+
+    return Column(
       children: [
-        ...rows,
-        if (plan.actions.length > _limit)
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: Text(
-              'Only the first $_limit actions are shown.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
+        const _DiffTableHeader(),
+        Expanded(
+          child: ListView.builder(
+            controller: scrollController,
+            padding: const EdgeInsets.only(bottom: 24),
+            itemCount: visible.length + (truncated ? 1 : 0),
+            itemBuilder: (context, index) {
+              if (index >= visible.length) {
+                return Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    'Only the first $_limit actions are shown.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                );
+              }
+              return _DiffRow(item: visible[index]);
+            },
           ),
+        ),
       ],
     );
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.title,
-    required this.icon,
-    required this.color,
-  });
-
-  final String title;
-  final IconData icon;
-  final Color color;
+class _DiffTableHeader extends StatelessWidget {
+  const _DiffTableHeader();
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+    final style = theme.textTheme.bodySmall?.copyWith(
+      fontSize: 10,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.6,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(
+          alpha: 0.35,
+        ),
+        border: Border(
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+      ),
       child: Row(
         children: [
-          Icon(icon, size: 15, color: color),
-          const SizedBox(width: 7),
-          Text(
-            title,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+          Expanded(child: Text('Left', style: style)),
+          SizedBox(
+            width: _DiffRow.actionWidth,
+            child: Center(child: Text('Action', style: style)),
           ),
+          Expanded(child: Text('Right', style: style)),
         ],
       ),
     );
   }
 }
 
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({
-    super.key,
-    required this.path,
-    required this.label,
-    required this.color,
-  });
+class _DiffRow extends StatelessWidget {
+  const _DiffRow({required this.item});
 
-  final String path;
-  final String label;
-  final Color color;
+  static const actionWidth = 56.0;
+
+  final _DiffItem item;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+    final isDelete =
+        item.kind == _DiffItemKind.deleteLeft ||
+        item.kind == _DiffItemKind.deleteRight;
+    final row = Container(
+      height: 30,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
           ),
         ),
       ),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              path,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'monospace',
-                fontSize: 12,
+            child: _PathCell(
+              text: item.showsLeft ? item.label : '',
+              color: item.kind.color,
+              strikethrough: isDelete && item.showsLeft,
+            ),
+          ),
+          SizedBox(
+            width: actionWidth,
+            child: Center(
+              child: Text(
+                item.kind.symbol,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: item.kind.color,
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          _Pill(label: label, color: color),
-        ],
-      ),
-    );
-  }
-}
-
-class _ConflictRow extends StatelessWidget {
-  const _ConflictRow({super.key, required this.conflict});
-
-  final SyncConflict conflict;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  conflict.path,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontFamily: 'monospace',
-                    fontSize: 12,
-                  ),
-                ),
-                Text(
-                  conflict.reason.name,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 11,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            'Sync keeps local',
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontSize: 11,
-              color: theme.colorScheme.onSurfaceVariant,
+            child: _PathCell(
+              text: item.showsRight ? item.label : '',
+              color: item.kind.color,
+              strikethrough: isDelete && item.showsRight,
             ),
           ),
         ],
       ),
     );
+
+    final detail = item.detail;
+    if (detail == null) return row;
+    return Tooltip(
+      message: detail,
+      waitDuration: const Duration(milliseconds: 500),
+      child: row,
+    );
   }
 }
 
-class _Pill extends StatelessWidget {
-  const _Pill({required this.label, required this.color});
+class _PathCell extends StatelessWidget {
+  const _PathCell({
+    required this.text,
+    required this.color,
+    required this.strikethrough,
+  });
 
-  final String label;
+  final String text;
   final Color color;
+  final bool strikethrough;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.bodySmall
-            ?.copyWith(fontSize: 10, fontWeight: FontWeight.w600, color: color),
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontFamily: 'monospace',
+        fontSize: 11.5,
+        color: color,
+        decoration: strikethrough
+            ? TextDecoration.lineThrough
+            : TextDecoration.none,
+        decorationColor: color,
       ),
     );
   }
