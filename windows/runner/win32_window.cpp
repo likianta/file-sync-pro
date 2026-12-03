@@ -150,7 +150,18 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  return ShowWindow(window_handle_, show_maximized_
+                                      ? SW_SHOWMAXIMIZED
+                                      : SW_SHOWNORMAL);
+}
+
+void Win32Window::SetShowMaximized(bool maximized) {
+  show_maximized_ = maximized;
+}
+
+void Win32Window::SetMinSize(int width, int height) {
+  min_width_dip_ = width;
+  min_height_dip_ = height;
 }
 
 // static
@@ -179,6 +190,24 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_GETMINMAXINFO: {
+      if (min_width_dip_ <= 0 && min_height_dip_ <= 0) {
+        break;
+      }
+      auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+      const HMONITOR monitor =
+          MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      const double scale =
+          FlutterDesktopGetDpiForMonitor(monitor) / 96.0;
+      if (min_width_dip_ > 0) {
+        info->ptMinTrackSize.x = Scale(min_width_dip_, scale);
+      }
+      if (min_height_dip_ > 0) {
+        info->ptMinTrackSize.y = Scale(min_height_dip_, scale);
+      }
+      return 0;
+    }
+
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();

@@ -52,6 +52,13 @@ class Win32Window {
   // If true, closing this window will quit the application.
   void SetQuitOnClose(bool quit_on_close);
 
+  // Starts the window maximized the first time it is shown.
+  void SetShowMaximized(bool maximized);
+
+  // Smallest size the user can drag the window to, in logical
+  // pixels. 0 (the default) removes the limit.
+  void SetMinSize(int width, int height);
+
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
@@ -91,6 +98,10 @@ class Win32Window {
   static void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+
+  bool show_maximized_ = false;
+  int min_width_dip_ = 0;
+  int min_height_dip_ = 0;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

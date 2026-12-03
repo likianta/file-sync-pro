@@ -4,6 +4,7 @@
 
 #include "flutter_window.h"
 #include "utils.h"
+#include "window_geometry.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
@@ -25,8 +26,16 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
+  const WindowGeometryConfig geometry_config =
+      LoadWindowGeometryConfig(kWindowGeometrySettingsPath);
+  const WindowGeometry geometry =
+      LoadStartupGeometry(kWindowGeometrySettingsPath);
+  Win32Window::Point origin(static_cast<unsigned int>(geometry.x),
+                            static_cast<unsigned int>(geometry.y));
+  Win32Window::Size size(static_cast<unsigned int>(geometry.width),
+                         static_cast<unsigned int>(geometry.height));
+  window.SetShowMaximized(geometry.maximized);
+  window.SetMinSize(geometry_config.min_width, geometry_config.min_height);
   if (!window.Create(L"file_sync_pro", origin, size)) {
     return EXIT_FAILURE;
   }
