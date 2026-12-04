@@ -64,6 +64,30 @@ class _HomeShellState extends State<HomeShell> {
       sidebar: FSidebar(
         style: FSidebarStyleDelta.delta(
           constraints: const BoxConstraints.tightFor(width: 232),
+          decoration: DecorationDelta.shapeDelta(color: theme.colors.card),
+          // Items sit on the white sidebar; hover and selection use Mist so
+          // they stay visible.
+          groupStyle: FSidebarGroupStyleDelta.delta(
+            itemStyle: FSidebarItemStyleDelta.delta(
+              backgroundColor:
+                  FVariants<
+                    FTappableVariantConstraint,
+                    FTappableVariant,
+                    Color,
+                    Delta
+                  >(
+                    theme.colors.card,
+                    variants: {
+                      [
+                        FTappableVariant.selected,
+                        FTappableVariant.hovered,
+                        FTappableVariant.pressed,
+                      ]: theme.colors.secondary,
+                      [FTappableVariant.disabled]: theme.colors.card,
+                    },
+                  ),
+            ),
+          ),
           headerPadding: const EdgeInsetsGeometryDelta.value(
             EdgeInsets.fromLTRB(16, 18, 16, 10),
           ),

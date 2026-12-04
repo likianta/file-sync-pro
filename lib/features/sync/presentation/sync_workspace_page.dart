@@ -755,7 +755,7 @@ class _Toolbar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
       decoration: BoxDecoration(
-        color: theme.colors.background,
+        color: theme.colors.card,
         border: Border(bottom: BorderSide(color: theme.colors.border)),
       ),
       child: Column(

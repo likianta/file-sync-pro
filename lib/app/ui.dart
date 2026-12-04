@@ -238,6 +238,7 @@ class AppPageHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
       decoration: BoxDecoration(
+        color: theme.colors.card,
         border: Border(bottom: BorderSide(color: theme.colors.border)),
       ),
       child: Row(
@@ -524,6 +525,18 @@ class _AppSelectState<T> extends State<AppSelect<T>> {
       enabled: widget.enabled,
       size: widget.size,
       popoverControl: _popoverControl,
+      suffixBuilder: (context, style, variants) => Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: AnimatedRotation(
+          turns: _open ? 0.5 : 0,
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOutCubic,
+          child: IconTheme(
+            data: style.iconStyle.resolve(variants),
+            child: FTheme.of(context).icons.chevronDown(context),
+          ),
+        ),
+      ),
       style: appSelectStyle(
         context,
         foreground: widget.foreground,
@@ -535,7 +548,7 @@ class _AppSelectState<T> extends State<AppSelect<T>> {
 
 /// Trigger style for [AppSelect].
 ///
-/// [open] keeps the pressed fill while the menu is shown, since the trigger
+/// [open] keeps the secondary fill while the menu is shown, since the trigger
 /// itself no longer reports a pressed state once the pointer is released.
 FSelectStyle appSelectStyle(
   BuildContext context, {
@@ -544,15 +557,13 @@ FSelectStyle appSelectStyle(
 }) {
   final theme = FTheme.of(context);
   final colors = theme.colors;
-  final press = colors.hover(colors.secondary);
   final fill =
       FVariants<FTextFieldVariantConstraint, FTextFieldVariant, Color?, Delta>(
-        open ? press : colors.card,
+        open ? colors.secondary : colors.card,
         variants: {
           [FTextFieldVariant.disabled]: colors.disable(colors.card),
-          [FTextFieldVariant.hovered]: open ? press : colors.secondary,
-          [FTextFieldVariant.pressed]: press,
-          [FTextFieldVariant.focused]: press,
+          [FTextFieldVariant.hovered]: colors.secondary,
+          [FTextFieldVariant.pressed]: colors.secondary,
         },
       );
 
