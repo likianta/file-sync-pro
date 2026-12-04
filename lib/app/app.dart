@@ -1,3 +1,4 @@
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'home_shell.dart';
@@ -38,8 +39,14 @@ class _FileSyncProAppState extends State<FileSyncProApp> {
       title: 'File Sync Pro',
       debugShowCheckedModeBanner: false,
       themeMode: _mode,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: AppTheme.materialLight,
+      darkTheme: AppTheme.materialDark,
+      builder: (context, child) => FTheme(
+        data: _mode == ThemeMode.dark ? AppTheme.dark : AppTheme.light,
+        child: FToaster(
+          child: FTooltipGroup(child: child ?? const SizedBox.shrink()),
+        ),
+      ),
       home: HomeShell(
         projectRoot: widget.projectRoot,
         clientConfigPath: widget.clientConfigPath,

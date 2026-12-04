@@ -7,9 +7,10 @@ import 'package:path/path.dart' as p;
 
 import 'app/android_app.dart';
 import 'app/app.dart';
+import 'app/gui_config.dart';
 import 'features/sync/application/sync_pair_config.dart';
 
-void main() {
+Future<void> main() async {
   if (kDebugMode && !kIsWeb) {
     MarionetteBinding.ensureInitialized();
   } else {
@@ -26,6 +27,11 @@ void main() {
         executablePath: Platform.resolvedExecutable,
       ) ??
       Directory.current.path;
+
+  final guiConfig = await GuiConfig.load(
+    p.join(projectRoot, 'tool', 'gui.config.json'),
+  );
+  AppFonts.configure(guiConfig);
 
   runApp(
     FileSyncProApp(

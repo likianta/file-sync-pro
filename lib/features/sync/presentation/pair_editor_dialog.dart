@@ -1,8 +1,10 @@
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart';
+import 'package:forui/forui.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../../app/ui.dart';
 import '../../transport/http_transport.dart';
 import '../application/pair_ignores.dart';
 import '../application/sync_client_config.dart';
@@ -20,14 +22,21 @@ Future<PairEditorResult?> showPairEditorDialog({
   required String token,
   SyncPairEntry? entry,
 }) {
-  return showDialog<PairEditorResult>(
+  return showFDialog<PairEditorResult>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => _PairEditorDialog(
-      projectRoot: projectRoot,
-      device: device,
-      token: token,
-      entry: entry,
+    builder: (context, style, animation) => FDialog(
+      constraints: const BoxConstraints(
+        minWidth: 320,
+        maxWidth: 680,
+        maxHeight: 760,
+      ),
+      builder: (context, style) => _PairEditorDialog(
+        projectRoot: projectRoot,
+        device: device,
+        token: token,
+        entry: entry,
+      ),
     ),
   );
 }
@@ -333,296 +342,232 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Dialog(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680, maxHeight: 760),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+    final theme = FTheme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primary.withValues(
-                              alpha: 0.1,
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(
-                            Icons.swap_horiz,
-                            size: 18,
-                            color: theme.colorScheme.primary,
-                          ),
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: theme.colors.primary.withValues(alpha: 0.1),
+                        borderRadius: theme.style.borderRadius.xs,
+                      ),
+                      child: Center(
+                        child: AppIcon(
+                          HugeIcons.strokeRoundedExchange01,
+                          size: 17,
+                          color: theme.colors.primary,
                         ),
-                        const SizedBox(width: 10),
-                        Text(
-                          widget.entry == null
-                              ? 'Add sync pair'
-                              : 'Edit sync pair',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(width: 10),
                     Text(
-                      'Peer device: ${widget.device.name} · '
-                      '${widget.device.baseUrl}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        color: theme.colorScheme.onSurfaceVariant,
+                      widget.entry == null ? 'Add sync pair' : 'Edit sync pair',
+                      style: theme.typography.body.md.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 18),
-                    _buildPeerFolders(theme),
-                    const SizedBox(height: 18),
-                    TextField(
-                      key: const ValueKey<String>('sync.pair.name'),
-                      controller: _name,
-                      decoration: const InputDecoration(
-                        labelText: 'Pair name',
-                        hintText: 'asa-gui',
-                        helperText: 'Defaults to the selected peer folder',
-                      ),
-                      onChanged: (_) {
-                        _nameTouched = true;
-                        setState(() {});
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            key: const ValueKey<String>('sync.pair.localRoot'),
-                            controller: _localRoot,
-                            focusNode: _localRootFocus,
-                            decoration: const InputDecoration(
-                              labelText: 'Local folder',
-                            ),
-                            onChanged: (_) => setState(() {}),
-                            onSubmitted: (_) => _loadIgnores(),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          key: const ValueKey<String>('sync.pair.browseLocal'),
-                          onPressed: _browseLocalRoot,
-                          icon: const Icon(
-                            Icons.folder_open_outlined,
-                            size: 16,
-                          ),
-                          label: const Text('Browse'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        Text(
-                          'Ignore rules',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (_loadingIgnores) ...[
-                          const SizedBox(width: 8),
-                          const SizedBox(
-                            width: 12,
-                            height: 12,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        ],
-                        const Spacer(),
-                        if (_ignoresSource != null) ...[
-                          _IgnoresBadge(
-                            key: const ValueKey<String>(
-                              'sync.pair.ignores.side',
-                            ),
-                            label: _ignoresSource == IgnoresSource.local
-                                ? 'Local'
-                                : 'Remote',
-                            color: _ignoresSource == IgnoresSource.local
-                                ? const Color(0xFF2563EB)
-                                : const Color(0xFF7C3AED),
-                            tint: _ignoresSource == IgnoresSource.local
-                                ? const Color(0xFFDBEAFE)
-                                : const Color(0xFFEDE9FE),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        _IgnoresBadge(
-                          key: const ValueKey<String>('sync.pair.ignores.form'),
-                          label: _ignoresForm == IgnoresForm.gitignore
-                              ? 'Gitignore'
-                              : 'BuiltinList',
-                          color: _ignoresForm == IgnoresForm.gitignore
-                              ? const Color(0xFF059669)
-                              : const Color(0xFFD97706),
-                          tint: _ignoresForm == IgnoresForm.gitignore
-                              ? const Color(0xFFD1FAE5)
-                              : const Color(0xFFFEF3C7),
-                        ),
-                        const SizedBox(width: 4),
-                        TextButton(
-                          key: const ValueKey<String>(
-                            'sync.pair.ignores.switchForm',
-                          ),
-                          onPressed: _canSave && !_saving && !_loadingIgnores
-                              ? _saveAsOtherForm
-                              : null,
-                          style: TextButton.styleFrom(
-                            foregroundColor: theme.colorScheme.primary,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            minimumSize: const Size(0, 28),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            textStyle: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          child: Text(
-                            _ignoresForm == IgnoresForm.gitignore
-                                ? 'Save as builtin list'
-                                : 'Save as .gitignore',
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      key: const ValueKey<String>('sync.pair.ignores'),
-                      controller: _ignores,
-                      enabled: !_loadingIgnores && !_saving,
-                      minLines: 4,
-                      maxLines: 6,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily:
-                            defaultTargetPlatform == TargetPlatform.macOS ||
-                                defaultTargetPlatform == TargetPlatform.iOS
-                            ? 'Menlo'
-                            : 'monospace',
-                        fontFamilyFallback: const [
-                          'SF Mono',
-                          'Monaco',
-                          'Consolas',
-                          'Courier New',
-                          'Roboto Mono',
-                          'Droid Sans Mono',
-                          'PingFang SC',
-                          'Heiti SC',
-                          'Noto Sans CJK SC',
-                          'Noto Sans SC',
-                          'Source Han Sans SC',
-                          'Microsoft YaHei',
-                        ],
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'Patterns',
-                        hintText: '/node_modules/\n*.tmp',
-                        helperText: _ignoresForm == IgnoresForm.gitignore
-                            ? 'Loaded from <root>/.gitignore and saved to both '
-                                  'sides; the next scan applies them.'
-                            : 'One pattern per line. Stored in '
-                                  '<root>/.file_sync_shot.json on both sides; '
-                                  'the next scan applies them.',
-                        helperMaxLines: 3,
-                      ),
-                    ),
-                    if (_ignoresWarning != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _ignoresWarning!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.error,
-                        ),
-                      ),
-                    ],
-                    if (_saveError != null) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.errorContainer.withValues(
-                            alpha: 0.5,
-                          ),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          _saveError!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onErrorContainer,
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    Text(
-                      'Remote URL: ${widget.device.baseUrl}'
-                      '${_selectedRoot.isEmpty ? '/' : _selectedRoot}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
                   ],
                 ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 12, 22, 18),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    key: const ValueKey<String>('sync.pair.cancel'),
-                    onPressed: _saving
-                        ? null
-                        : () => Navigator.of(context).pop(),
-                    child: const Text('Cancel'),
+                const SizedBox(height: 4),
+                Text(
+                  'Peer device: ${widget.device.name} · '
+                  '${widget.device.baseUrl}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: appMonoStyle(context, size: 11),
+                ),
+                const SizedBox(height: 18),
+                _buildPeerFolders(theme),
+                const SizedBox(height: 18),
+                FTextField(
+                  key: const ValueKey<String>('sync.pair.name'),
+                  control: FTextFieldControl.managed(
+                    controller: _name,
+                    onChange: (_) {
+                      _nameTouched = true;
+                      setState(() {});
+                    },
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    key: const ValueKey<String>('sync.pair.save'),
-                    onPressed: _canSave && !_saving ? _save : null,
-                    child: _saving
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Save pair'),
+                  label: const Text('Pair name'),
+                  hint: 'asa-gui',
+                  description: const Text(
+                    'Defaults to the selected peer folder',
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: FTextField(
+                        key: const ValueKey<String>('sync.pair.localRoot'),
+                        control: FTextFieldControl.managed(
+                          controller: _localRoot,
+                          onChange: (_) => setState(() {}),
+                        ),
+                        focusNode: _localRootFocus,
+                        label: const Text('Local folder'),
+                        onSubmit: (_) => _loadIgnores(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: FButton(
+                        key: const ValueKey<String>('sync.pair.browseLocal'),
+                        onPress: _browseLocalRoot,
+                        variant: FButtonVariant.outline,
+                        prefix: AppIcon(
+                          HugeIcons.strokeRoundedFolderOpen,
+                          size: 14,
+                        ),
+                        child: const Text('Browse'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Text(
+                      'Ignore rules',
+                      style: theme.typography.body.md.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (_loadingIgnores) ...[
+                      const SizedBox(width: 8),
+                      const FCircularProgress.loader(
+                        size: FCircularProgressSizeVariant.xs,
+                      ),
+                    ],
+                    const Spacer(),
+                    if (_ignoresSource != null) ...[
+                      FBadge(
+                        key: const ValueKey<String>('sync.pair.ignores.side'),
+                        variant: _ignoresSource == IgnoresSource.local
+                            ? FBadgeVariant.primary
+                            : FBadgeVariant.secondary,
+                        child: Text(
+                          _ignoresSource == IgnoresSource.local
+                              ? 'Local'
+                              : 'Remote',
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    FBadge(
+                      key: const ValueKey<String>('sync.pair.ignores.form'),
+                      variant: FBadgeVariant.outline,
+                      child: Text(
+                        _ignoresForm == IgnoresForm.gitignore
+                            ? 'Gitignore'
+                            : 'BuiltinList',
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    FButton(
+                      key: const ValueKey<String>(
+                        'sync.pair.ignores.switchForm',
+                      ),
+                      onPress: _canSave && !_saving && !_loadingIgnores
+                          ? _saveAsOtherForm
+                          : null,
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      child: Text(
+                        _ignoresForm == IgnoresForm.gitignore
+                            ? 'Save as builtin list'
+                            : 'Save as .gitignore',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                FTextField(
+                  key: const ValueKey<String>('sync.pair.ignores'),
+                  control: FTextFieldControl.managed(controller: _ignores),
+                  enabled: !_loadingIgnores && !_saving,
+                  minLines: 4,
+                  maxLines: 6,
+                  label: const Text('Patterns'),
+                  hint: '/node_modules/\n*.tmp',
+                  description: Text(
+                    _ignoresForm == IgnoresForm.gitignore
+                        ? 'Loaded from <root>/.gitignore and saved to both '
+                              'sides; the next scan applies them.'
+                        : 'One pattern per line. Stored in '
+                              '<root>/.file_sync_shot.json on both sides; '
+                              'the next scan applies them.',
+                  ),
+                ),
+                if (_ignoresWarning != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _ignoresWarning!,
+                    style: theme.typography.body.sm.copyWith(
+                      color: theme.colors.error,
+                    ),
                   ),
                 ],
-              ),
+                if (_saveError != null) ...[
+                  const SizedBox(height: 10),
+                  AppErrorBanner(message: _saveError!),
+                ],
+                const SizedBox(height: 10),
+                Text(
+                  'Remote URL: ${widget.device.baseUrl}'
+                  '${_selectedRoot.isEmpty ? '/' : _selectedRoot}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: appMonoStyle(context, size: 11),
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 12, 22, 18),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              FButton(
+                key: const ValueKey<String>('sync.pair.cancel'),
+                onPress: _saving ? null : () => Navigator.of(context).pop(),
+                variant: FButtonVariant.ghost,
+                child: const Text('Cancel'),
+              ),
+              const SizedBox(width: 8),
+              FButton(
+                key: const ValueKey<String>('sync.pair.save'),
+                onPress: _canSave && !_saving ? _save : null,
+                prefix: _saving
+                    ? const FCircularProgress.loader(
+                        size: FCircularProgressSizeVariant.xs,
+                      )
+                    : null,
+                child: const Text('Save pair'),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _buildPeerFolders(ThemeData theme) {
+  Widget _buildPeerFolders(FThemeData theme) {
     final nodes = _peerNodes;
     return Column(
       key: const ValueKey<String>('sync.pair.mount'),
@@ -632,7 +577,7 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
           children: [
             Text(
               'Peer folders',
-              style: theme.textTheme.bodyMedium?.copyWith(
+              style: theme.typography.body.md.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -642,22 +587,21 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                 _loadingMounts ? 'Loading...' : 'Click one to use its mount',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.mutedForeground,
                 ),
               ),
             ),
-            IconButton(
+            FButton.icon(
               key: const ValueKey<String>('sync.pair.refreshMounts'),
-              tooltip: 'Refresh peer folders',
-              onPressed: _loadingMounts ? null : _fetchMounts,
-              icon: _loadingMounts
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+              onPress: _loadingMounts ? null : _fetchMounts,
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.xs,
+              child: _loadingMounts
+                  ? const FCircularProgress.loader(
+                      size: FCircularProgressSizeVariant.xs,
                     )
-                  : const Icon(Icons.refresh, size: 16),
+                  : AppIcon(HugeIcons.strokeRoundedRefresh, size: 15),
             ),
           ],
         ),
@@ -668,10 +612,10 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
               _mountError == null
                   ? 'The peer shares no folders.'
                   : 'Cannot list peer folders: $_mountError',
-              style: theme.textTheme.bodySmall?.copyWith(
+              style: theme.typography.body.sm.copyWith(
                 color: _mountError == null
-                    ? theme.colorScheme.onSurfaceVariant
-                    : theme.colorScheme.error,
+                    ? theme.colors.mutedForeground
+                    : theme.colors.error,
               ),
             ),
           )
@@ -695,9 +639,7 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
           const SizedBox(height: 6),
           Text(
             'Cannot refresh peer folders: $_mountError',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.error,
-            ),
+            style: theme.typography.body.sm.copyWith(color: theme.colors.error),
           ),
         ],
       ],
@@ -718,81 +660,52 @@ class _PeerNodeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: selected
-          ? theme.colorScheme.primaryContainer
-          : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: BorderSide(
-          color: selected
-              ? theme.colorScheme.primary
-              : theme.colorScheme.outlineVariant,
-        ),
-      ),
-      child: InkWell(
-        key: ValueKey<String>('sync.pair.node.${node.root}'),
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    final theme = FTheme.of(context);
+    return FTappable(
+      key: ValueKey<String>('sync.pair.node.${node.root}'),
+      selected: selected,
+      onPress: onTap,
+      builder: (context, variants, _) {
+        final hovered = variants.contains(FTappableVariant.hovered);
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected
+                ? theme.colors.primary.withValues(alpha: 0.1)
+                : hovered
+                ? theme.colors.muted
+                : Colors.transparent,
+            border: Border.all(
+              color: selected ? theme.colors.primary : theme.colors.border,
+            ),
+            borderRadius: theme.style.borderRadius.sm,
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                selected ? Icons.folder : Icons.folder_outlined,
-                size: 15,
+              AppIcon(
+                selected
+                    ? HugeIcons.strokeRoundedFolder02
+                    : HugeIcons.strokeRoundedFolder01,
+                size: 14,
                 color: selected
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.onSurfaceVariant,
+                    ? theme.colors.primary
+                    : theme.colors.mutedForeground,
               ),
               const SizedBox(width: 6),
               Text(
                 node.label,
-                style: theme.textTheme.bodySmall?.copyWith(
+                style: theme.typography.body.sm.copyWith(
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   color: selected
-                      ? theme.colorScheme.onPrimaryContainer
-                      : theme.colorScheme.onSurface,
+                      ? theme.colors.primary
+                      : theme.colors.foreground,
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _IgnoresBadge extends StatelessWidget {
-  const _IgnoresBadge({
-    super.key,
-    required this.label,
-    required this.color,
-    required this.tint,
-  });
-
-  final String label;
-  final Color color;
-  final Color tint;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: tint.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
+        );
+      },
     );
   }
 }

@@ -1,5 +1,8 @@
+import 'package:forui/forui.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/ui.dart';
 import '../domain/sync_plan.dart';
 import 'sync_dashboard_controller.dart';
 
@@ -8,39 +11,38 @@ Future<void> showSyncDiffSheet(
   BuildContext context,
   SyncDashboardController controller,
 ) {
-  return showModalBottomSheet<void>(
+  return showFSheet<void>(
     context: context,
-    isScrollControlled: true,
+    side: FLayout.btt,
     useSafeArea: true,
-    constraints: const BoxConstraints(maxWidth: double.infinity),
+    draggable: true,
     builder: (context) => AnimatedBuilder(
       animation: controller,
-      builder: (context, _) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.55,
-        minChildSize: 0.3,
-        maxChildSize: 0.92,
-        builder: (context, scrollController) => _DiffSheetBody(
-          controller: controller,
-          scrollController: scrollController,
-        ),
-      ),
+      builder: (context, _) {
+        final theme = FTheme.of(context);
+        return Container(
+          height: 460,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: theme.colors.card,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+            border: Border(top: BorderSide(color: theme.colors.border)),
+          ),
+          child: _DiffSheetBody(controller: controller),
+        );
+      },
     ),
   );
 }
 
 class _DiffSheetBody extends StatelessWidget {
-  const _DiffSheetBody({
-    required this.controller,
-    required this.scrollController,
-  });
+  const _DiffSheetBody({required this.controller});
 
   final SyncDashboardController controller;
-  final ScrollController scrollController;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
     final plan = controller.diffPlan;
     final scope = controller.diffSubPath;
 
@@ -48,18 +50,18 @@ class _DiffSheetBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 10, 10),
+          padding: const EdgeInsets.fromLTRB(20, 14, 10, 10),
           child: Row(
             children: [
-              Icon(
-                Icons.fact_check_outlined,
-                size: 18,
-                color: theme.colorScheme.primary,
+              AppIcon(
+                HugeIcons.strokeRoundedCheckmarkBadge01,
+                size: 17,
+                color: theme.colors.primary,
               ),
               const SizedBox(width: 8),
               Text(
                 'Changes',
-                style: theme.textTheme.titleSmall?.copyWith(
+                style: theme.typography.body.md.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -73,33 +75,42 @@ class _DiffSheetBody extends StatelessWidget {
                             '${plan.conflicts.length} conflicts',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: theme.typography.body.sm.copyWith(
+                    color: theme.colors.mutedForeground,
                   ),
                 ),
               ),
               if (controller.busy)
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                  child: FCircularProgress.loader(
+                    size: FCircularProgressSizeVariant.xs,
                   ),
                 ),
-              IconButton(
-                tooltip: 'Close',
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close, size: 18),
+              FTooltip(
+                tipBuilder: (context, _) => const Text('Close'),
+                child: FButton.icon(
+                  onPress: () => Navigator.of(context).pop(),
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.xs,
+                  child: AppIcon(HugeIcons.strokeRoundedCancel01, size: 15),
+                ),
               ),
             ],
           ),
         ),
-        Divider(height: 1, color: theme.colorScheme.outlineVariant),
+        Container(height: 1, color: theme.colors.border),
         Expanded(
           child: plan == null
-              ? const Center(child: Text('Nothing to compare yet.'))
-              : _DiffTable(plan: plan, scrollController: scrollController),
+              ? Center(
+                  child: Text(
+                    'Nothing to compare yet.',
+                    style: theme.typography.body.sm.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
+                  ),
+                )
+              : _DiffTable(plan: plan),
         ),
       ],
     );
@@ -173,10 +184,10 @@ final class _DiffItem {
 
 enum _DiffItemKind {
   createLeft('<+', Color(0xFF2EA121)),
-  updateLeft('<=', Color(0xFF3370FF)),
+  updateLeft('<=', Color(0xFF0969DA)),
   deleteLeft('<-', Color(0xFFD83931)),
   createRight('+>', Color(0xFF2EA121)),
-  updateRight('=>', Color(0xFF3370FF)),
+  updateRight('=>', Color(0xFF0969DA)),
   deleteRight('->', Color(0xFFD83931)),
   conflict('!=', Color(0xFFD4A106));
 
@@ -187,16 +198,15 @@ enum _DiffItemKind {
 }
 
 class _DiffTable extends StatelessWidget {
-  const _DiffTable({required this.plan, required this.scrollController});
+  const _DiffTable({required this.plan});
 
   final SyncPlan plan;
-  final ScrollController scrollController;
 
   static const _limit = 500;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
     final items = <_DiffItem>[
       for (final action in plan.actions) _DiffItem.fromAction(action),
       for (final conflict in plan.conflicts) _DiffItem.fromConflict(conflict),
@@ -206,8 +216,8 @@ class _DiffTable extends StatelessWidget {
       return Center(
         child: Text(
           'Both sides are already in sync.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+          style: theme.typography.body.sm.copyWith(
+            color: theme.colors.mutedForeground,
           ),
         ),
       );
@@ -221,7 +231,6 @@ class _DiffTable extends StatelessWidget {
         const _DiffTableHeader(),
         Expanded(
           child: ListView.builder(
-            controller: scrollController,
             padding: const EdgeInsets.only(bottom: 24),
             itemCount: visible.length + (truncated ? 1 : 0),
             itemBuilder: (context, index) {
@@ -230,8 +239,8 @@ class _DiffTable extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   child: Text(
                     'Only the first $_limit actions are shown.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                    style: theme.typography.body.sm.copyWith(
+                      color: theme.colors.mutedForeground,
                     ),
                   ),
                 );
@@ -250,22 +259,17 @@ class _DiffTableHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final style = theme.textTheme.bodySmall?.copyWith(
-      fontSize: 10,
+    final theme = FTheme.of(context);
+    final style = theme.typography.body.xs3.copyWith(
       fontWeight: FontWeight.w600,
       letterSpacing: 0.6,
-      color: theme.colorScheme.onSurfaceVariant,
+      color: theme.colors.mutedForeground,
     );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(
-          alpha: 0.35,
-        ),
-        border: Border(
-          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
+        color: theme.colors.muted.withValues(alpha: 0.6),
+        border: Border(bottom: BorderSide(color: theme.colors.border)),
       ),
       child: Row(
         children: [
@@ -290,7 +294,7 @@ class _DiffRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
     final isDelete =
         item.kind == _DiffItemKind.deleteLeft ||
         item.kind == _DiffItemKind.deleteRight;
@@ -299,9 +303,7 @@ class _DiffRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         border: Border(
-          bottom: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-          ),
+          bottom: BorderSide(color: theme.colors.border.withValues(alpha: 0.6)),
         ),
       ),
       child: Row(
@@ -318,11 +320,11 @@ class _DiffRow extends StatelessWidget {
             child: Center(
               child: Text(
                 item.kind.symbol,
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                style: appMonoStyle(
+                  context,
+                  size: 12,
                   color: item.kind.color,
+                  weight: FontWeight.w700,
                 ),
               ),
             ),
@@ -340,11 +342,7 @@ class _DiffRow extends StatelessWidget {
 
     final detail = item.detail;
     if (detail == null) return row;
-    return Tooltip(
-      message: detail,
-      waitDuration: const Duration(milliseconds: 500),
-      child: row,
-    );
+    return FTooltip(tipBuilder: (context, _) => Text(detail), child: row);
   }
 }
 
@@ -366,10 +364,7 @@ class _PathCell extends StatelessWidget {
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontFamily: 'monospace',
-        fontSize: 11.5,
-        color: color,
+      style: appMonoStyle(context, size: 11.5, color: color).copyWith(
         decoration: strikethrough
             ? TextDecoration.lineThrough
             : TextDecoration.none,

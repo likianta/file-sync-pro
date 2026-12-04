@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:forui/forui.dart';
 import 'package:flutter/services.dart';
+import 'package:hugeicons/hugeicons.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../../app/ui.dart';
 import '../application/sync_engine.dart';
 import 'sync_dashboard_controller.dart';
 
@@ -17,11 +20,20 @@ Future<void> showConflictReviewDialog(
   SyncDashboardController controller,
   List<ConflictArchiveEntry> entries,
 ) {
-  return showDialog<void>(
+  return showFDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (context) =>
-        _ConflictReviewDialog(controller: controller, entries: entries),
+    builder: (context, style, animation) {
+      final size = MediaQuery.sizeOf(context);
+      final width = (size.width - 72).clamp(720.0, 1200.0);
+      final height = (size.height - 72).clamp(480.0, 780.0);
+      return FDialog(
+        key: const ValueKey<String>('conflicts.dialog'),
+        constraints: BoxConstraints.tightFor(width: width, height: height),
+        builder: (context, style) =>
+            _ConflictReviewDialog(controller: controller, entries: entries),
+      );
+    },
   );
 }
 
@@ -56,18 +68,6 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
   String _savedText = '';
   bool _processingAll = false;
   String? _reviewNote;
-
-  static const _monoStyle = TextStyle(
-    fontFamily: 'monospace',
-    fontFamilyFallback: [
-      'PingFang SC',
-      'Heiti SC',
-      'Noto Sans CJK SC',
-      'sans-serif',
-    ],
-    fontSize: 12.5,
-    height: 1.45,
-  );
 
   ConflictArchiveEntry get _entry => widget.entries[_selected];
 
@@ -275,8 +275,9 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
     if (text == null) return;
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Remote copy copied to the clipboard.')),
+    showFToast(
+      context: context,
+      title: const Text('Remote copy copied to the clipboard.'),
     );
   }
 
@@ -286,70 +287,60 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final size = MediaQuery.sizeOf(context);
-    final width = (size.width - 72).clamp(720.0, 1200.0);
-    final height = (size.height - 72).clamp(480.0, 780.0);
-
-    return Dialog(
-      key: const ValueKey<String>('conflicts.dialog'),
-      insetPadding: const EdgeInsets.all(24),
-      clipBehavior: Clip.antiAlias,
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _header(theme),
-            Divider(height: 1, color: theme.colorScheme.outlineVariant),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(width: 250, child: _sidebar(theme)),
-                  VerticalDivider(
-                    width: 1,
-                    color: theme.colorScheme.outlineVariant,
-                  ),
-                  Expanded(
-                    child: _loading
-                        ? const Center(child: CircularProgressIndicator())
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(child: _editorPane(theme)),
-                              VerticalDivider(
-                                width: 1,
-                                color: theme.colorScheme.outlineVariant,
-                              ),
-                              Expanded(child: _diffPane(theme)),
-                            ],
-                          ),
-                  ),
-                ],
+    final theme = FTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _header(theme),
+        Container(height: 1, color: theme.colors.border),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(width: 250, child: _sidebar(theme)),
+              Container(width: 1, color: theme.colors.border),
+              Expanded(
+                child: _loading
+                    ? const Center(
+                        child: FCircularProgress.loader(
+                          size: FCircularProgressSizeVariant.sm,
+                        ),
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: _editorPane(theme)),
+                          Container(width: 1, color: theme.colors.border),
+                          Expanded(child: _diffPane(theme)),
+                        ],
+                      ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
-  Widget _header(ThemeData theme) {
+  Widget _header(FThemeData theme) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 12, 10, 12),
       child: Row(
         children: [
-          Icon(Icons.merge_type, size: 18, color: theme.colorScheme.primary),
+          AppIcon(
+            HugeIcons.strokeRoundedGitCompare,
+            size: 17,
+            color: theme.colors.primary,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   'Conflicts resolved locally (${widget.entries.length})',
-                  style: theme.textTheme.titleSmall?.copyWith(
+                  style: theme.typography.body.md.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -359,25 +350,29 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
                   'overwrote them.',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: theme.typography.body.sm.copyWith(
+                    color: theme.colors.mutedForeground,
                   ),
                 ),
               ],
             ),
           ),
-          IconButton(
-            key: const ValueKey<String>('conflicts.close'),
-            tooltip: 'Close',
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close, size: 18),
+          FTooltip(
+            tipBuilder: (context, _) => const Text('Close'),
+            child: FButton.icon(
+              key: const ValueKey<String>('conflicts.close'),
+              onPress: () => Navigator.of(context).pop(),
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.xs,
+              child: AppIcon(HugeIcons.strokeRoundedCancel01, size: 15),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _sidebar(ThemeData theme) {
+  Widget _sidebar(FThemeData theme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -390,65 +385,83 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
               final entry = widget.entries[index];
               final selected = index == _selected;
               final resolved = _resolved.contains(entry.path);
-              return InkWell(
+              return FTappable(
                 key: ValueKey<String>('conflicts.item.${entry.path}'),
-                onTap: () => _select(index),
-                child: Container(
-                  color: selected
-                      ? theme.colorScheme.primaryContainer.withValues(
-                          alpha: 0.45,
-                        )
-                      : Colors.transparent,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                selected: selected,
+                onPress: () => _select(index),
+                builder: (context, variants, _) {
+                  final hovered = variants.contains(FTappableVariant.hovered);
+                  return ColoredBox(
+                    color: selected
+                        ? theme.colors.primary.withValues(alpha: 0.1)
+                        : hovered
+                        ? theme.colors.muted.withValues(alpha: 0.6)
+                        : Colors.transparent,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Text(
-                              entry.path,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontFamily: 'monospace',
-                                fontSize: 11.5,
-                                fontWeight: selected
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  entry.path,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: appMonoStyle(
+                                    context,
+                                    size: 11.5,
+                                    color: selected
+                                        ? theme.colors.primary
+                                        : theme.colors.foreground,
+                                    weight: selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
+                                ),
                               ),
-                            ),
+                              if (resolved) ...[
+                                const SizedBox(width: 4),
+                                const AppIcon(
+                                  HugeIcons.strokeRoundedCheckmarkCircle02,
+                                  size: 15,
+                                  color: Color(0xFF2EA121),
+                                ),
+                              ],
+                            ],
                           ),
-                          if (resolved) ...[
-                            const SizedBox(width: 4),
-                            const Icon(
-                              Icons.check_circle,
-                              size: 16,
-                              color: Color(0xFF2EA121),
-                            ),
-                          ],
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 3,
+                            children: [
+                              if (!entry.localExisted)
+                                _chip(
+                                  theme,
+                                  'local deleted',
+                                  theme.colors.error,
+                                ),
+                              if (!entry.remoteExisted)
+                                _chip(
+                                  theme,
+                                  'remote deleted',
+                                  theme.colors.primary,
+                                ),
+                              if (entry.archivedRemotePath == null &&
+                                  entry.remoteExisted)
+                                _chip(
+                                  theme,
+                                  'remote not archived',
+                                  theme.colors.mutedForeground,
+                                ),
+                            ],
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 3,
-                        children: [
-                          if (!entry.localExisted)
-                            _chip('local deleted', theme.colorScheme.error),
-                          if (!entry.remoteExisted)
-                            _chip('remote deleted', theme.colorScheme.tertiary),
-                          if (entry.archivedRemotePath == null &&
-                              entry.remoteExisted)
-                            _chip(
-                              'remote not archived',
-                              theme.colorScheme.outline,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               );
             },
           ),
@@ -458,43 +471,43 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
             padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
             child: Text(
               _reviewNote!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 10.5,
-                color: theme.colorScheme.tertiary,
+              style: theme.typography.body.xs2.copyWith(
+                color: theme.colors.primary,
               ),
             ),
           ),
-        Divider(height: 1, color: theme.colorScheme.outlineVariant),
+        Container(height: 1, color: theme.colors.border),
         Padding(
           padding: const EdgeInsets.all(10),
-          child: FilledButton.icon(
+          child: FButton(
             key: const ValueKey<String>('conflicts.allResolved'),
-            onPressed: _processingAll ? null : _allResolved,
-            icon: _processingAll
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+            onPress: _processingAll ? null : _allResolved,
+            prefix: _processingAll
+                ? const FCircularProgress.loader(
+                    size: FCircularProgressSizeVariant.xs,
                   )
-                : const Icon(Icons.done_all, size: 16),
-            label: const Text('All resolved'),
+                : AppIcon(
+                    HugeIcons.strokeRoundedTick02,
+                    size: 14,
+                    color: theme.colors.primaryForeground,
+                  ),
+            child: const Text('All resolved'),
           ),
         ),
       ],
     );
   }
 
-  Widget _chip(String label, Color color) {
+  Widget _chip(FThemeData theme, String label, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: theme.style.borderRadius.pill,
       ),
       child: Text(
         label,
-        style: TextStyle(
-          fontSize: 10,
+        style: theme.typography.body.xs3.copyWith(
           color: color,
           fontWeight: FontWeight.w600,
         ),
@@ -502,53 +515,55 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
     );
   }
 
-  Widget _editorPane(ThemeData theme) {
+  Widget _editorPane(FThemeData theme) {
     final entry = _entry;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _paneHeader(
           theme,
-          icon: Icons.edit_outlined,
+          icon: HugeIcons.strokeRoundedPencilEdit02,
           title: 'Local winner',
           subtitle: _localPath,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              FilledButton.icon(
+              FButton(
                 key: const ValueKey<String>('conflicts.save'),
-                onPressed: _saving || _binary || _loading || _processingAll
+                onPress: _saving || _binary || _loading || _processingAll
                     ? null
                     : _save,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                prefix: _saving
+                    ? const FCircularProgress.loader(
+                        size: FCircularProgressSizeVariant.xs,
                       )
-                    : const Icon(Icons.save_outlined, size: 15),
-                label: const Text('Save'),
+                    : AppIcon(
+                        HugeIcons.strokeRoundedClipboard,
+                        size: 13,
+                        color: theme.colors.primaryForeground,
+                      ),
+                child: const Text('Save'),
               ),
               const SizedBox(width: 6),
-              OutlinedButton.icon(
+              FButton(
                 key: const ValueKey<String>('conflicts.resolve'),
-                onPressed:
+                onPress:
                     _saving ||
                         _loading ||
                         _processingAll ||
                         _resolved.contains(entry.path)
                     ? null
                     : _resolve,
-                icon: Icon(
-                  _resolved.contains(entry.path) ? Icons.check : Icons.task_alt,
-                  size: 15,
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                prefix: AppIcon(
+                  _resolved.contains(entry.path)
+                      ? HugeIcons.strokeRoundedTick02
+                      : HugeIcons.strokeRoundedCheckmarkBadge01,
+                  size: 13,
                 ),
-                label: Text(
+                child: Text(
                   _resolved.contains(entry.path) ? 'Resolved' : 'Resolve',
-                ),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 34),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
                 ),
               ),
             ],
@@ -557,49 +572,49 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
         if (_localMissing)
           _banner(
             theme,
-            icon: Icons.info_outline,
+            icon: HugeIcons.strokeRoundedInformationCircle,
             text: 'The local file was missing. Saving recreates it.',
-            color: theme.colorScheme.tertiary,
+            color: theme.colors.primary,
           ),
         if (_error != null)
           _banner(
             theme,
-            icon: Icons.error_outline,
+            icon: HugeIcons.strokeRoundedAlertCircle,
             text: _error!,
-            color: theme.colorScheme.error,
+            color: theme.colors.error,
           ),
         if (_savedNote != null)
           _banner(
             theme,
-            icon: Icons.check_circle_outline,
+            icon: HugeIcons.strokeRoundedCheckmarkCircle02,
             text: _savedNote!,
             color: const Color(0xFF2EA121),
           ),
         Expanded(
           child: _binary
               ? Center(
-                  child: Text(
-                    'Binary file. Edit it with an external editor; the '
-                    'remote copy is still archived.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Text(
+                      'Binary file. Edit it with an external editor; the '
+                      'remote copy is still archived.',
+                      textAlign: TextAlign.center,
+                      style: theme.typography.body.sm.copyWith(
+                        color: theme.colors.mutedForeground,
+                      ),
                     ),
                   ),
                 )
               : Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                  child: TextField(
+                  child: FTextField(
                     key: const ValueKey<String>('conflicts.editor'),
-                    controller: _editor,
-                    maxLines: null,
+                    control: FTextFieldControl.managed(controller: _editor),
                     expands: true,
+                    minLines: null,
+                    maxLines: null,
+                    size: FTextFieldSizeVariant.sm,
                     textAlignVertical: TextAlignVertical.top,
-                    style: _monoStyle,
-                    decoration: const InputDecoration(
-                      border: InputBorder.none,
-                      isCollapsed: true,
-                    ),
                   ),
                 ),
         ),
@@ -609,9 +624,8 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
             child: Text(
               'Saving writes the local file and refreshes its folder in the '
               'snapshot. Sync again to publish the edit.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 11,
-                color: theme.colorScheme.onSurfaceVariant,
+              style: theme.typography.body.xs2.copyWith(
+                color: theme.colors.mutedForeground,
               ),
             ),
           ),
@@ -619,10 +633,10 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
     );
   }
 
-  Widget _diffPane(ThemeData theme) {
+  Widget _diffPane(FThemeData theme) {
     final entry = _entry;
     final remote = _remoteText;
-    final dark = theme.brightness == Brightness.dark;
+    final dark = theme.colors.brightness == Brightness.dark;
     final changedBg = dark ? const Color(0xFF4A3A00) : const Color(0xFFFFF1B8);
     final changedFg = dark ? const Color(0xFFFFE08A) : const Color(0xFF3A2F00);
     return Column(
@@ -630,14 +644,18 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
       children: [
         _paneHeader(
           theme,
-          icon: Icons.difference_outlined,
+          icon: HugeIcons.strokeRoundedGitCompare,
           title: 'Remote version (archived)',
           subtitle: entry.archivedRemotePath ?? 'No remote copy',
-          trailing: IconButton(
-            key: const ValueKey<String>('conflicts.copyRemote'),
-            tooltip: 'Copy remote text',
-            onPressed: remote == null ? null : _copyRemote,
-            icon: const Icon(Icons.copy_all_outlined, size: 16),
+          trailing: FTooltip(
+            tipBuilder: (context, _) => const Text('Copy remote text'),
+            child: FButton.icon(
+              key: const ValueKey<String>('conflicts.copyRemote'),
+              onPress: remote == null ? null : _copyRemote,
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.xs,
+              child: AppIcon(HugeIcons.strokeRoundedCopy01, size: 14),
+            ),
           ),
         ),
         Expanded(
@@ -652,8 +670,8 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
                           : 'The remote file was missing or deleted before '
                                 'the sync.',
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      style: theme.typography.body.sm.copyWith(
+                        color: theme.colors.mutedForeground,
                       ),
                     ),
                   ),
@@ -662,8 +680,11 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
                   child: SelectableText.rich(
                     TextSpan(
-                      style: _monoStyle.copyWith(
-                        color: theme.colorScheme.onSurface,
+                      style: appMonoStyle(
+                        context,
+                        size: 12.5,
+                        color: theme.colors.foreground,
+                        height: 1.45,
                       ),
                       children: _diffSpans(
                         _localBaseline,
@@ -686,9 +707,8 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
                 child: Text(
                   'Highlighted lines differ from the local winner. '
                   'This pane is read-only; select or copy freely.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 11,
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: theme.typography.body.xs2.copyWith(
+                    color: theme.colors.mutedForeground,
                   ),
                 ),
               ),
@@ -700,8 +720,8 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
   }
 
   Widget _paneHeader(
-    ThemeData theme, {
-    required IconData icon,
+    FThemeData theme, {
+    required List<List<dynamic>> icon,
     required String title,
     required String subtitle,
     Widget? trailing,
@@ -710,15 +730,16 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
       padding: const EdgeInsets.fromLTRB(12, 9, 8, 9),
       child: Row(
         children: [
-          Icon(icon, size: 16, color: theme.colorScheme.primary),
+          AppIcon(icon, size: 15, color: theme.colors.primary),
           const SizedBox(width: 7),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   title,
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  style: theme.typography.body.sm.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -727,11 +748,7 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 10.5,
-                    fontFamily: 'monospace',
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                  style: appMonoStyle(context, size: 10.5),
                 ),
               ],
             ),
@@ -743,8 +760,8 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
   }
 
   Widget _banner(
-    ThemeData theme, {
-    required IconData icon,
+    FThemeData theme, {
+    required List<List<dynamic>> icon,
     required String text,
     required Color color,
   }) {
@@ -753,19 +770,16 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: theme.style.borderRadius.xs,
       ),
       child: Row(
         children: [
-          Icon(icon, size: 14, color: color),
+          AppIcon(icon, size: 14, color: color),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
               text,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 11,
-                color: color,
-              ),
+              style: theme.typography.body.xs2.copyWith(color: color),
             ),
           ),
         ],

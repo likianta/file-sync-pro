@@ -28,6 +28,10 @@ file-sync-pro
 
 ## 开发规范
 
+### 界面开发
+
+桌面端界面使用 Forui 组件库. 编写或修改界面前先阅读 [docs/forui-dev-guidelines.zh.md](docs/forui-dev-guidelines.zh.md), 遵循其中的主题令牌, 组件映射, 自定义组件与反模式约定.
+
 ### 做什么
 
 **基本要求**

@@ -1,5 +1,8 @@
+import 'package:forui/forui.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/ui.dart';
 import '../../transport/http_transport.dart';
 import '../application/sync_client_config.dart';
 
@@ -29,10 +32,13 @@ Future<DeviceEditorResult?> showDeviceEditorDialog({
   required BuildContext context,
   required Set<String> existingNames,
 }) {
-  return showDialog<DeviceEditorResult>(
+  return showFDialog<DeviceEditorResult>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => _DeviceEditorDialog(existingNames: existingNames),
+    builder: (context, style, animation) => FDialog(
+      builder: (context, style) =>
+          _DeviceEditorDialog(existingNames: existingNames),
+    ),
   );
 }
 
@@ -155,201 +161,191 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Dialog(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 540),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      Icons.router_outlined,
-                      size: 18,
-                      color: theme.colorScheme.primary,
+    final theme = FTheme.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 540),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: theme.colors.primary.withValues(alpha: 0.1),
+                    borderRadius: theme.style.borderRadius.xs,
+                  ),
+                  child: Center(
+                    child: AppIcon(
+                      HugeIcons.strokeRoundedRouter,
+                      size: 17,
+                      color: theme.colors.primary,
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Add device',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Enter the peer device address and its access token. "Detect '
-                'access" verifies the connection and lists its mounts.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
                 ),
+                const SizedBox(width: 10),
+                Text(
+                  'Add device',
+                  style: theme.typography.body.md.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Enter the peer device address and its access token. "Detect '
+              'access" verifies the connection and lists its mounts.',
+              style: theme.typography.body.sm.copyWith(
+                color: theme.colors.mutedForeground,
               ),
-              const SizedBox(height: 18),
-              TextField(
-                key: const ValueKey<String>('device.name'),
+            ),
+            const SizedBox(height: 18),
+            FTextField(
+              key: const ValueKey<String>('device.name'),
+              control: FTextFieldControl.managed(
                 controller: _name,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: 'Device name',
-                  hintText: "Likianta's Windows Computer in Office",
-                  errorText: _nameError,
-                ),
-                onChanged: (_) => setState(() {}),
+                onChange: (_) => setState(() {}),
               ),
-              const SizedBox(height: 14),
-              TextField(
-                key: const ValueKey<String>('device.address'),
+              autofocus: true,
+              label: const Text('Device name'),
+              hint: "Likianta's Windows Computer in Office",
+              error: _nameError == null ? null : Text(_nameError!),
+            ),
+            const SizedBox(height: 14),
+            FTextField(
+              key: const ValueKey<String>('device.address'),
+              control: FTextFieldControl.managed(
                 controller: _address,
-                keyboardType: TextInputType.url,
-                decoration: InputDecoration(
-                  labelText: 'Address',
-                  hintText: '47.102.108.149:2160',
-                  errorText: _addressError,
-                ),
-                onChanged: (_) {
+                onChange: (_) {
                   setState(() {
                     _mounts = const [];
                     _detectError = null;
                   });
                 },
               ),
-              const SizedBox(height: 14),
-              TextField(
-                key: const ValueKey<String>('device.token'),
-                controller: _token,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Access token',
-                  helperText: 'The token shown on the peer device.',
-                  hintText: '24a3f252df3f151002dd7261036bbbcb54c3efbf214ad04d',
-                ),
-              ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOut,
-                alignment: Alignment.topCenter,
-                child: _mounts.isEmpty && _detectError == null
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (_detectError != null)
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.errorContainer
-                                      .withValues(alpha: 0.5),
-                                  borderRadius: BorderRadius.circular(8),
+              label: const Text('Address'),
+              hint: '47.102.108.149:2160',
+              error: _addressError == null ? null : Text(_addressError!),
+            ),
+            const SizedBox(height: 14),
+            FTextField(
+              key: const ValueKey<String>('device.token'),
+              control: FTextFieldControl.managed(controller: _token),
+              obscureText: true,
+              label: const Text('Access token'),
+              hint: '24a3f252df3f151002dd7261036bbbcb54c3efbf214ad04d',
+              description: const Text('The token shown on the peer device.'),
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              alignment: Alignment.topCenter,
+              child: _mounts.isEmpty && _detectError == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_detectError != null)
+                            AppErrorBanner(
+                              message: 'Cannot reach device: $_detectError',
+                            ),
+                          if (_mounts.isNotEmpty) ...[
+                            Row(
+                              children: [
+                                AppIcon(
+                                  HugeIcons.strokeRoundedHardDrive,
+                                  size: 14,
                                 ),
-                                child: Text(
-                                  'Cannot reach device: $_detectError',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onErrorContainer,
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Available mounts (${_mounts.length})',
+                                  style: theme.typography.body.xs2.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: theme.colors.mutedForeground,
                                   ),
                                 ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Container(
+                              constraints: const BoxConstraints(maxHeight: 112),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: theme.colors.border),
+                                borderRadius: theme.style.borderRadius.sm,
                               ),
-                            if (_mounts.isNotEmpty) ...[
-                              Row(
+                              child: ListView(
+                                shrinkWrap: true,
+                                padding: const EdgeInsets.all(6),
                                 children: [
-                                  Icon(
-                                    Icons.dns_outlined,
-                                    size: 14,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Available mounts (${_mounts.length})',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: theme.colorScheme.onSurfaceVariant,
+                                  for (final mount in _mounts)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 4,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          AppIcon(
+                                            HugeIcons.strokeRoundedFolder01,
+                                            size: 14,
+                                            color: theme.colors.primary,
+                                          ),
+                                          const SizedBox(width: 7),
+                                          Text(
+                                            mount,
+                                            style: appMonoStyle(
+                                              context,
+                                              size: 11,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
                                 ],
                               ),
-                              const SizedBox(height: 6),
-                              Container(
-                                constraints: const BoxConstraints(
-                                  maxHeight: 112,
-                                ),
-                                decoration: BoxDecoration(
-                                  border: Border.all(
-                                    color: theme.colorScheme.outlineVariant,
-                                  ),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: ListView(
-                                  shrinkWrap: true,
-                                  padding: EdgeInsets.zero,
-                                  children: [
-                                    for (final mount in _mounts)
-                                      ListTile(
-                                        dense: true,
-                                        leading: const Icon(
-                                          Icons.folder_outlined,
-                                          size: 16,
-                                        ),
-                                        title: Text(
-                                          mount,
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                fontFamily: 'monospace',
-                                              ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                            ),
                           ],
-                        ),
+                        ],
                       ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  OutlinedButton.icon(
-                    key: const ValueKey<String>('device.detect'),
-                    onPressed: _detecting ? null : _detectAccess,
-                    icon: _detecting
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.wifi_tethering, size: 16),
-                    label: Text(_detecting ? 'Detecting...' : 'Detect access'),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    key: const ValueKey<String>('device.cancel'),
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Cancel'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    key: const ValueKey<String>('device.confirm'),
-                    onPressed: _canConfirm ? _confirm : null,
-                    child: const Text('Add device'),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                    ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                FButton(
+                  key: const ValueKey<String>('device.detect'),
+                  onPress: _detecting ? null : _detectAccess,
+                  variant: FButtonVariant.outline,
+                  prefix: _detecting
+                      ? const FCircularProgress.loader(
+                          size: FCircularProgressSizeVariant.xs,
+                        )
+                      : AppIcon(HugeIcons.strokeRoundedWifi01, size: 14),
+                  child: Text(_detecting ? 'Detecting...' : 'Detect access'),
+                ),
+                const Spacer(),
+                FButton(
+                  key: const ValueKey<String>('device.cancel'),
+                  onPress: () => Navigator.of(context).pop(),
+                  variant: FButtonVariant.ghost,
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 8),
+                FButton(
+                  key: const ValueKey<String>('device.confirm'),
+                  onPress: _canConfirm ? _confirm : null,
+                  child: const Text('Add device'),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

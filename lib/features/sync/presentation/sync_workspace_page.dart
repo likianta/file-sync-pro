@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:forui/forui.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -9,8 +11,8 @@ import '../application/sync_client_config.dart';
 import '../application/sync_config_store.dart';
 import '../application/sync_engine.dart';
 import '../application/sync_pair_config.dart';
-import 'diff_sheet.dart';
 import 'conflict_review_dialog.dart';
+import 'diff_sheet.dart';
 import 'sync_dashboard_controller.dart';
 import 'sync_tree.dart';
 import 'tree_panel.dart';
@@ -121,28 +123,49 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
     if (_initialScanDialogOpen || !controller.needsInitialScan) return;
     _initialScanDialogOpen = true;
     final pairName = _currentPair?.name ?? 'this pair';
-    final scan = await showDialog<bool>(
+    final scan = await showFDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
+      builder: (context, style, animation) => FDialog(
         key: const ValueKey<String>('sync.initial_scan.dialog'),
-        title: const Text('Snapshots required'),
-        content: Text(
-          '$pairName has no usable snapshot on one or both sides. '
-          'Scan both roots now to build the initial tree?',
+        builder: (context, style) => Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _DialogTitle(
+                icon: HugeIcons.strokeRoundedDatabase01,
+                title: 'Snapshots required',
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '$pairName has no usable snapshot on one or both sides. '
+                'Scan both roots now to build the initial tree?',
+                style: FTheme.of(context).typography.body.sm
+                    .copyWith(color: FTheme.of(context).colors.mutedForeground),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  FButton(
+                    key: const ValueKey<String>('sync.initial_scan.cancel'),
+                    onPress: () => Navigator.of(context).pop(false),
+                    variant: FButtonVariant.ghost,
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FButton(
+                    key: const ValueKey<String>('sync.initial_scan.confirm'),
+                    onPress: () => Navigator.of(context).pop(true),
+                    child: const Text('Scan both roots'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            key: const ValueKey<String>('sync.initial_scan.cancel'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const ValueKey<String>('sync.initial_scan.confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Scan both roots'),
-          ),
-        ],
       ),
     );
     _initialScanDialogOpen = false;
@@ -295,10 +318,10 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
     setState(() => node.expanded = !node.expanded);
   }
 
-  void _toggleAutoLocate(bool value) {
+  void _toggleAutoLocate() {
     setState(() {
-      _autoLocate = value;
-      if (!value) return;
+      _autoLocate = !_autoLocate;
+      if (!_autoLocate) return;
       final path = _activePath;
       if (_leftTree?.byPath[path] != null) {
         _leftTree!.reveal(path);
@@ -356,7 +379,11 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
       listenable: widget.store,
       builder: (context, _) {
         if (!widget.store.loaded) {
-          return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+          return const Center(
+            child: FCircularProgress.loader(
+              size: FCircularProgressSizeVariant.sm,
+            ),
+          );
         }
         if (widget.store.error != null) {
           return Center(
@@ -382,7 +409,7 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _TopRow(
+            _Toolbar(
               hostname: Platform.localHostname,
               devices: widget.store.devices,
               selectedDeviceId: _deviceId,
@@ -406,9 +433,9 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
             ),
             if (controller?.errorMessage != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 160),
+                  constraints: const BoxConstraints(maxHeight: 140),
                   child: SingleChildScrollView(
                     child: AppErrorBanner(
                       message: controller!.errorMessage!,
@@ -420,53 +447,60 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: FResizable(
+                  axis: Axis.horizontal,
+                  divider: FResizableDivider.dividerWithThumb,
                   children: [
-                    Expanded(
-                      child: SyncTreePanel(
-                        key: const ValueKey<String>('sync.tree.left'),
-                        idPrefix: 'left',
-                        title: Platform.localHostname.isEmpty
-                            ? 'This machine'
-                            : Platform.localHostname,
-                        subtitle:
-                            _currentPair?.localRoot ?? 'Choose a sync pair.',
-                        icon: Icons.computer_outlined,
-                        rootLabel: _currentPair?.name ?? 'root',
-                        tree: _leftTree,
-                        loading: scanning,
-                        selectedPath: _leftSelection,
-                        onSelect: (node) => _selectNode(left: true, node: node),
-                        onToggle: _toggleNode,
-                        onBrowse: _currentPair == null
-                            ? null
-                            : _browseLocalRoot,
-                        onRefresh: controller == null
-                            ? null
-                            : () => _refreshSide(true),
+                    FResizableRegion.flex(
+                      builder: (context, data, child) => Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: SyncTreePanel(
+                          key: const ValueKey<String>('sync.tree.left'),
+                          idPrefix: 'left',
+                          title: Platform.localHostname.isEmpty
+                              ? 'This machine'
+                              : Platform.localHostname,
+                          subtitle:
+                              _currentPair?.localRoot ?? 'Choose a sync pair.',
+                          icon: HugeIcons.strokeRoundedComputer,
+                          rootLabel: _currentPair?.name ?? 'root',
+                          tree: _leftTree,
+                          loading: scanning,
+                          selectedPath: _leftSelection,
+                          onSelect: (node) =>
+                              _selectNode(left: true, node: node),
+                          onToggle: _toggleNode,
+                          onBrowse: _currentPair == null
+                              ? null
+                              : _browseLocalRoot,
+                          onRefresh: controller == null
+                              ? null
+                              : () => _refreshSide(true),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: SyncTreePanel(
-                        key: const ValueKey<String>('sync.tree.right'),
-                        idPrefix: 'right',
-                        title: _currentDevice?.name ?? 'Peer device',
-                        subtitle:
-                            controller?.config.remoteUrl ??
-                            'Choose a sync pair.',
-                        icon: Icons.cloud_outlined,
-                        rootLabel: _currentPair?.name ?? 'root',
-                        tree: _rightTree,
-                        loading: scanning,
-                        selectedPath: _rightSelection,
-                        onSelect: (node) =>
-                            _selectNode(left: false, node: node),
-                        onToggle: _toggleNode,
-                        onRefresh: controller == null
-                            ? null
-                            : () => _refreshSide(false),
+                    FResizableRegion.flex(
+                      builder: (context, data, child) => Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: SyncTreePanel(
+                          key: const ValueKey<String>('sync.tree.right'),
+                          idPrefix: 'right',
+                          title: _currentDevice?.name ?? 'Peer device',
+                          subtitle:
+                              controller?.config.remoteUrl ??
+                              'Choose a sync pair.',
+                          icon: HugeIcons.strokeRoundedCloud,
+                          rootLabel: _currentPair?.name ?? 'root',
+                          tree: _rightTree,
+                          loading: scanning,
+                          selectedPath: _rightSelection,
+                          onSelect: (node) =>
+                              _selectNode(left: false, node: node),
+                          onToggle: _toggleNode,
+                          onRefresh: controller == null
+                              ? null
+                              : () => _refreshSide(false),
+                        ),
                       ),
                     ),
                   ],
@@ -485,8 +519,8 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
   }
 }
 
-class _TopRow extends StatelessWidget {
-  const _TopRow({
+class _Toolbar extends StatelessWidget {
+  const _Toolbar({
     required this.hostname,
     required this.devices,
     required this.selectedDeviceId,
@@ -518,7 +552,7 @@ class _TopRow extends StatelessWidget {
   final bool canRun;
   final ValueChanged<String> onSelectDevice;
   final ValueChanged<String> onSelectPair;
-  final ValueChanged<bool> onToggleAutoLocate;
+  final VoidCallback onToggleAutoLocate;
   final VoidCallback onRefreshBoth;
   final VoidCallback onCheck;
   final VoidCallback onPull;
@@ -528,285 +562,271 @@ class _TopRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
 
-    final machine = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+    final machine = Row(
       children: [
-        Text(
-          'THIS MACHINE',
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.8,
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: theme.colors.primary.withValues(alpha: 0.1),
+            borderRadius: theme.style.borderRadius.xs,
+          ),
+          child: Center(
+            child: AppIcon(
+              HugeIcons.strokeRoundedComputer,
+              size: 16,
+              color: theme.colors.primary,
+            ),
           ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          hostname.isEmpty ? 'This machine' : hostname,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w600,
+        const SizedBox(width: 9),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'THIS MACHINE',
+                style: theme.typography.body.xs3.copyWith(
+                  color: theme.colors.mutedForeground,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.9,
+                ),
+              ),
+              Text(
+                hostname.isEmpty ? 'This machine' : hostname,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.typography.body.sm.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ),
       ],
     );
 
-    final pair = SizedBox(
-      width: 220,
-      child: _SelectBox(
+    final pairSelect = SizedBox(
+      width: 190,
+      child: FSelect<String>(
         key: const ValueKey<String>('sync.pair.select'),
-        label: 'Sync pair',
-        value: selectedPair,
-        items: [for (final item in pairs) item.name],
-        onChanged: pairs.isEmpty ? null : onSelectPair,
-        emptyLabel: 'No pairs',
+        control: FSelectControl<String>.lifted(
+          value: selectedPair,
+          onChange: (value) {
+            if (value != null) onSelectPair(value);
+          },
+        ),
+        items: {for (final pair in pairs) pair.name: pair.name},
+        label: const Text('Sync pair'),
+        hint: pairs.isEmpty ? 'No pairs' : 'Select a pair',
+        enabled: pairs.isNotEmpty,
+        size: FTextFieldSizeVariant.sm,
+      ),
+    );
+
+    final peerSelect = SizedBox(
+      width: 220,
+      child: FSelect<String>(
+        key: const ValueKey<String>('sync.device.select'),
+        control: FSelectControl<String>.lifted(
+          value: devices.any((device) => device.id == selectedDeviceId)
+              ? selectedDeviceId
+              : null,
+          onChange: (value) {
+            if (value != null) onSelectDevice(value);
+          },
+        ),
+        items: {for (final device in devices) device.name: device.id},
+        label: const Text('Peer device'),
+        hint: devices.isEmpty ? 'No devices' : 'Select a device',
+        enabled: devices.isNotEmpty,
+        size: FTextFieldSizeVariant.sm,
       ),
     );
 
     final actions = <Widget>[
       if (running) ...[
-        FilledButton.icon(
+        FButton(
           key: const ValueKey<String>('sync.stop'),
-          onPressed: onStop,
-          style: FilledButton.styleFrom(
-            backgroundColor: theme.colorScheme.error,
-            foregroundColor: theme.colorScheme.onError,
+          onPress: onStop,
+          variant: FButtonVariant.destructive,
+          prefix: AppIcon(
+            HugeIcons.strokeRoundedStop,
+            size: 14,
+            color: theme.colors.errorForeground,
           ),
-          icon: const Icon(Icons.stop_rounded, size: 16),
-          label: Text(onStop == null ? 'Stopping...' : 'Stop'),
+          child: Text(onStop == null ? 'Stopping...' : 'Stop'),
         ),
         const SizedBox(width: 8),
       ],
-      OutlinedButton.icon(
+      _ToolbarButton(
         key: const ValueKey<String>('sync.check'),
-        onPressed: busy ? null : onCheck,
-        icon: const Icon(Icons.fact_check_outlined, size: 16),
-        label: const Text('Check'),
+        tooltip: 'Compare both sides and preview the pending changes',
+        icon: HugeIcons.strokeRoundedCheckmarkBadge01,
+        label: 'Check',
+        onPress: busy ? null : onCheck,
       ),
-      _ActionButton(
+      const SizedBox(width: 8),
+      _ToolbarButton(
         key: const ValueKey<String>('sync.pull'),
         tooltip: 'Copy the selected node from the peer to this machine',
-        icon: Icons.arrow_back,
+        icon: HugeIcons.strokeRoundedArrowLeft01,
         label: 'Pull',
-        onPressed: canRun ? onPull : null,
+        onPress: canRun ? onPull : null,
       ),
-      _ActionButton(
+      const SizedBox(width: 8),
+      _ToolbarButton(
         key: const ValueKey<String>('sync.push'),
         tooltip: 'Copy the selected node from this machine to the peer',
-        icon: Icons.arrow_forward,
+        icon: HugeIcons.strokeRoundedArrowRight01,
         label: 'Push',
-        onPressed: canRun ? onPush : null,
+        onPress: canRun ? onPush : null,
       ),
-      FilledButton.icon(
+      const SizedBox(width: 8),
+      FButton(
         key: const ValueKey<String>('sync.run'),
-        onPressed: canRun ? onSync : null,
-        icon: const Icon(Icons.sync, size: 16),
-        label: const Text('Sync'),
+        onPress: canRun ? onSync : null,
+        prefix: AppIcon(
+          HugeIcons.strokeRoundedReload,
+          size: 14,
+          color: theme.colors.primaryForeground,
+        ),
+        child: const Text('Sync'),
       ),
+      const SizedBox(width: 6),
       _ToolbarIconButton(
         key: const ValueKey<String>('sync.autoLocate'),
         tooltip: autoLocate ? 'Auto locate is on' : 'Auto locate is off',
+        icon: HugeIcons.strokeRoundedLink01,
         selected: autoLocate,
-        icon: Icons.center_focus_weak,
-        selectedIcon: Icons.center_focus_strong,
-        onPressed: () => onToggleAutoLocate(!autoLocate),
+        onPress: onToggleAutoLocate,
       ),
+      const SizedBox(width: 2),
       _ToolbarIconButton(
         key: const ValueKey<String>('sync.refreshBoth'),
         tooltip: 'Refresh the selected folder on both sides',
-        icon: Icons.refresh,
-        onPressed: canRun ? onRefreshBoth : null,
+        icon: HugeIcons.strokeRoundedRefresh,
+        onPress: canRun ? onRefreshBoth : null,
       ),
     ];
 
-    final peer = SizedBox(
-      width: 240,
-      child: _SelectBox(
-        key: const ValueKey<String>('sync.device.select'),
-        label: 'Peer device',
-        value: selectedDeviceId,
-        items: [for (final device in devices) device.id],
-        labels: {for (final device in devices) device.id: device.name},
-        onChanged: devices.isEmpty ? null : onSelectDevice,
-        emptyLabel: 'No devices',
-      ),
-    );
-
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border(
-          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
+        color: theme.colors.background,
+        border: Border(bottom: BorderSide(color: theme.colors.border)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 1060;
+          if (wide) {
+            return Row(
+              children: [
+                Expanded(child: machine),
+                const SizedBox(width: 12),
+                pairSelect,
+                const SizedBox(width: 8),
+                peerSelect,
+                const SizedBox(width: 14),
+                ...actions,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: machine),
-              const SizedBox(width: 12),
-              pair,
-              const SizedBox(width: 12),
-              peer,
-            ],
-          ),
-          const SizedBox(height: 8),
-          Center(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+              Row(
                 children: [
-                  for (var i = 0; i < actions.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    actions[i],
-                  ],
+                  Expanded(child: machine),
+                  const SizedBox(width: 12),
+                  pairSelect,
+                  const SizedBox(width: 8),
+                  peerSelect,
                 ],
               ),
-            ),
-          ),
-        ],
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Flexible(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: actions,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-/// Compact icon-only button used by the sync toolbar.
+class _ToolbarButton extends StatelessWidget {
+  const _ToolbarButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.label,
+    required this.onPress,
+  });
+
+  final String tooltip;
+  final List<List<dynamic>> icon;
+  final String label;
+  final VoidCallback? onPress;
+
+  @override
+  Widget build(BuildContext context) {
+    return FTooltip(
+      tipBuilder: (context, _) => Text(tooltip),
+      child: FButton(
+        onPress: onPress,
+        variant: FButtonVariant.outline,
+        prefix: AppIcon(icon, size: 14),
+        child: Text(label),
+      ),
+    );
+  }
+}
+
 class _ToolbarIconButton extends StatelessWidget {
   const _ToolbarIconButton({
     super.key,
     required this.tooltip,
     required this.icon,
-    required this.onPressed,
-    this.selectedIcon,
+    required this.onPress,
     this.selected = false,
   });
 
   final String tooltip;
-  final IconData icon;
-  final IconData? selectedIcon;
+  final List<List<dynamic>> icon;
+  final VoidCallback? onPress;
   final bool selected;
-  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Tooltip(
-      message: tooltip,
-      child: IconButton(
-        isSelected: selected,
-        selectedIcon: selectedIcon == null
-            ? null
-            : Icon(selectedIcon, size: 20),
-        icon: Icon(icon, size: 20),
-        style: IconButton.styleFrom(
-          minimumSize: const Size(38, 38),
-          backgroundColor: selected
-              ? theme.colorScheme.primary.withValues(alpha: 0.12)
-              : null,
-          foregroundColor: selected
-              ? theme.colorScheme.primary
-              : theme.colorScheme.onSurfaceVariant,
-          side: BorderSide(color: theme.colorScheme.outlineVariant),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    final theme = FTheme.of(context);
+    return FTooltip(
+      tipBuilder: (context, _) => Text(tooltip),
+      child: FButton.icon(
+        onPress: onPress,
+        variant: selected ? FButtonVariant.secondary : FButtonVariant.outline,
+        size: FButtonSizeVariant.md,
+        child: AppIcon(
+          icon,
+          size: 16,
+          color: selected ? theme.colors.primary : theme.colors.mutedForeground,
         ),
-        onPressed: onPressed,
       ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    super.key,
-    required this.tooltip,
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: OutlinedButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon, size: 16),
-        label: Text(label),
-      ),
-    );
-  }
-}
-
-class _SelectBox extends StatelessWidget {
-  const _SelectBox({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.items,
-    required this.onChanged,
-    this.labels = const {},
-    this.emptyLabel = 'None',
-  });
-
-  final String label;
-  final String? value;
-  final List<String> items;
-  final ValueChanged<String>? onChanged;
-  final Map<String, String> labels;
-  final String emptyLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: label,
-        isDense: true,
-        contentPadding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-      ),
-      child: items.isEmpty
-          ? Text(
-              emptyLabel,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            )
-          : DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: items.contains(value) ? value : null,
-                isDense: true,
-                isExpanded: true,
-                borderRadius: BorderRadius.circular(10),
-                items: [
-                  for (final item in items)
-                    DropdownMenuItem<String>(
-                      value: item,
-                      child: Text(
-                        labels[item] ?? item,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ),
-                ],
-                onChanged: onChanged == null
-                    ? null
-                    : (selected) {
-                        if (selected != null) onChanged!(selected);
-                      },
-              ),
-            ),
     );
   }
 }
@@ -824,72 +844,83 @@ class _ActivityPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
     final lines = controller?.log ?? const <String>[];
     return Container(
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border(
-          top: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
+        color: theme.colors.background,
+        border: Border(top: BorderSide(color: theme.colors.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          InkWell(
+          FTappable(
             key: const ValueKey<String>('sync.log.toggle'),
-            onTap: onToggle,
-            child: SizedBox(
-              height: 38,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.terminal,
-                      size: 16,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Activity',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+            onPress: onToggle,
+            builder: (context, variants, _) => ColoredBox(
+              color: variants.contains(FTappableVariant.hovered)
+                  ? theme.colors.muted.withValues(alpha: 0.6)
+                  : Colors.transparent,
+              child: SizedBox(
+                height: 36,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      AppIcon(
+                        HugeIcons.strokeRoundedTerminal,
+                        size: 15,
+                        color: theme.colors.mutedForeground,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${lines.length} lines',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (controller?.hasConflictReview == true)
-                      TextButton.icon(
-                        key: const ValueKey<String>('sync.reviewConflicts'),
-                        onPressed: () => showConflictReviewDialog(
-                          context,
-                          controller!,
-                          controller!.lastConflictArchives,
-                        ),
-                        icon: const Icon(Icons.merge_type, size: 14),
-                        label: Text(
-                          'Review conflicts '
-                          '(${controller!.lastConflictArchives.length})',
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 28),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Activity',
+                        style: theme.typography.body.sm.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    Icon(
-                      expanded ? Icons.expand_more : Icons.expand_less,
-                      size: 18,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Text(
+                        '${lines.length} lines',
+                        style: theme.typography.body.xs2.copyWith(
+                          color: theme.colors.mutedForeground,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (controller?.hasConflictReview == true)
+                        FButton(
+                          key: const ValueKey<String>('sync.reviewConflicts'),
+                          onPress: () => showConflictReviewDialog(
+                            context,
+                            controller!,
+                            controller!.lastConflictArchives,
+                          ),
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.xs,
+                          prefix: AppIcon(
+                            HugeIcons.strokeRoundedGitCompare,
+                            size: 13,
+                            color: theme.colors.primary,
+                          ),
+                          child: Text(
+                            'Review conflicts '
+                            '(${controller!.lastConflictArchives.length})',
+                          ),
+                        ),
+                      const SizedBox(width: 6),
+                      AnimatedRotation(
+                        turns: expanded ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 160),
+                        curve: Curves.easeOutCubic,
+                        child: AppIcon(
+                          HugeIcons.strokeRoundedArrowUp01,
+                          size: 15,
+                          color: theme.colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -905,14 +936,14 @@ class _ActivityPanel extends StatelessWidget {
                         ? Center(
                             child: Text(
                               'No activity yet.',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                              style: theme.typography.body.sm.copyWith(
+                                color: theme.colors.mutedForeground,
                               ),
                             ),
                           )
                         : ListView.builder(
                             reverse: true,
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                            padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
                             itemCount: lines.length,
                             itemBuilder: (context, index) {
                               final line = lines[lines.length - 1 - index];
@@ -922,12 +953,12 @@ class _ActivityPanel extends StatelessWidget {
                                 ),
                                 child: Text(
                                   line,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    fontFamily: 'monospace',
-                                    fontSize: 11,
+                                  style: appMonoStyle(
+                                    context,
+                                    size: 11,
                                     color: line.contains('ERROR')
-                                        ? theme.colorScheme.error
-                                        : theme.colorScheme.onSurfaceVariant,
+                                        ? theme.colors.error
+                                        : theme.colors.mutedForeground,
                                   ),
                                 ),
                               );
@@ -938,6 +969,42 @@ class _ActivityPanel extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DialogTitle extends StatelessWidget {
+  const _DialogTitle({required this.icon, required this.title});
+
+  final List<List<dynamic>> icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = FTheme.of(context);
+    return Row(
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: theme.colors.primary.withValues(alpha: 0.1),
+            borderRadius: theme.style.borderRadius.xs,
+          ),
+          child: Center(
+            child: AppIcon(icon, size: 17, color: theme.colors.primary),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            title,
+            style: theme.typography.body.md.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

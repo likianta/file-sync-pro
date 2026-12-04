@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:forui/forui.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/theme.dart';
+import '../../../app/ui.dart';
 import 'sync_tree.dart';
 
 /// One side of the two-pane tree view.
@@ -26,7 +28,7 @@ class SyncTreePanel extends StatefulWidget {
   final String idPrefix;
   final String title;
   final String subtitle;
-  final IconData icon;
+  final List<List<dynamic>> icon;
   final SyncTree? tree;
   final bool loading;
   final String? selectedPath;
@@ -42,7 +44,8 @@ class SyncTreePanel extends StatefulWidget {
 
 class _SyncTreePanelState extends State<SyncTreePanel> {
   final ScrollController _scroll = ScrollController();
-  String? _hovered;
+
+  static const _rowExtent = 32.0;
 
   @override
   void didUpdateWidget(covariant SyncTreePanel oldWidget) {
@@ -68,14 +71,14 @@ class _SyncTreePanelState extends State<SyncTreePanel> {
     final index = rows.indexWhere((row) => row.node.path == selected);
     if (index < 0) return;
 
-    final top = index * 34.0;
-    final bottom = top + 34;
+    final top = index * _rowExtent;
+    final bottom = top + _rowExtent;
     final position = _scroll.position;
     if (top >= position.pixels &&
         bottom <= position.pixels + position.viewportDimension) {
       return;
     }
-    final target = (top - position.viewportDimension / 2 + 17)
+    final target = (top - position.viewportDimension / 2 + _rowExtent / 2)
         .clamp(0.0, position.maxScrollExtent)
         .toDouble();
     unawaited(
@@ -89,16 +92,13 @@ class _SyncTreePanelState extends State<SyncTreePanel> {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    final theme = FTheme.of(context);
+    return FCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _header(context),
-          Divider(
-            height: 1,
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
+          Container(height: 1, color: theme.colors.border),
           Expanded(child: _body(context)),
         ],
       ),
@@ -106,33 +106,35 @@ class _SyncTreePanelState extends State<SyncTreePanel> {
   }
 
   Widget _header(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 9, 6, 9),
       child: Row(
         children: [
-          Icon(widget.icon, size: 18, color: theme.colorScheme.primary),
-          const SizedBox(width: 8),
+          AppIcon(widget.icon, size: 17, color: theme.colors.primary),
+          const SizedBox(width: 9),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   widget.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  style: theme.typography.body.sm.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 1),
                 Text(
                   widget.subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 11,
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: appMonoStyle(
+                    context,
+                    size: 10.5,
+                    color: theme.colors.mutedForeground,
                   ),
                 ),
               ],
@@ -140,26 +142,24 @@ class _SyncTreePanelState extends State<SyncTreePanel> {
           ),
           if (widget.loading)
             const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6),
-              child: SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: FCircularProgress.loader(
+                size: FCircularProgressSizeVariant.xs,
               ),
             ),
           if (widget.onBrowse != null)
-            IconButton(
+            _HeaderAction(
               key: ValueKey<String>('${widget.idPrefix}.browse'),
               tooltip: 'Browse folder',
-              onPressed: widget.onBrowse,
-              icon: const Icon(Icons.folder_open_outlined, size: 18),
+              icon: HugeIcons.strokeRoundedFolderOpen,
+              onPress: widget.onBrowse!,
             ),
           if (widget.onRefresh != null)
-            IconButton(
+            _HeaderAction(
               key: ValueKey<String>('${widget.idPrefix}.refresh'),
               tooltip: 'Refresh',
-              onPressed: widget.loading ? null : widget.onRefresh,
-              icon: const Icon(Icons.refresh, size: 18),
+              icon: HugeIcons.strokeRoundedRefresh,
+              onPress: widget.loading ? null : widget.onRefresh!,
             ),
         ],
       ),
@@ -167,23 +167,21 @@ class _SyncTreePanelState extends State<SyncTreePanel> {
   }
 
   Widget _body(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
     final tree = widget.tree;
     if (tree == null) {
       if (widget.loading) {
         return const Center(
-          child: SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(strokeWidth: 2),
+          child: FCircularProgress.loader(
+            size: FCircularProgressSizeVariant.sm,
           ),
         );
       }
       return Center(
         child: Text(
           'Waiting for folder data...',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+          style: theme.typography.body.sm.copyWith(
+            color: theme.colors.mutedForeground,
           ),
         ),
       );
@@ -194,8 +192,8 @@ class _SyncTreePanelState extends State<SyncTreePanel> {
       return Center(
         child: Text(
           'This folder is empty.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+          style: theme.typography.body.sm.copyWith(
+            color: theme.colors.mutedForeground,
           ),
         ),
       );
@@ -206,7 +204,7 @@ class _SyncTreePanelState extends State<SyncTreePanel> {
       child: ListView.builder(
         controller: _scroll,
         padding: const EdgeInsets.symmetric(vertical: 6),
-        itemExtent: 34,
+        itemExtent: _rowExtent,
         itemCount: rows.length,
         itemBuilder: (context, index) {
           final row = rows[index];
@@ -217,42 +215,40 @@ class _SyncTreePanelState extends State<SyncTreePanel> {
   }
 
   Widget _row(BuildContext context, SyncTreeNode node, int depth) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
     final selected = widget.selectedPath == node.path;
-    final hovered = _hovered == node.path;
-    final color = node.isDirectory
-        ? theme.colorScheme.primary
-        : theme.colorScheme.onSurfaceVariant;
     final keyPath = node.path.isEmpty ? '__root__' : node.path;
-
     final trailing = node.isDirectory
         ? '${node.children.length}'
         : formatBytes(node.entry?.size ?? 0);
+    final folderIcon = node.expanded
+        ? HugeIcons.strokeRoundedFolderOpen
+        : HugeIcons.strokeRoundedFolder01;
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = node.path),
-      onExit: (_) {
-        if (_hovered == node.path) setState(() => _hovered = null);
-      },
-      child: Material(
-        color: selected
-            ? AppTheme.selectedColor(context)
+    return FTappable(
+      key: ValueKey<String>('${widget.idPrefix}.node.$keyPath'),
+      selected: selected,
+      onPress: () => widget.onSelect(node),
+      builder: (context, variants, _) {
+        final hovered = variants.contains(FTappableVariant.hovered);
+        final pressed = variants.contains(FTappableVariant.pressed);
+        final background = selected
+            ? theme.colors.primary.withValues(alpha: 0.1)
+            : pressed
+            ? theme.colors.muted
             : hovered
-            ? AppTheme.hoverColor(context)
-            : Colors.transparent,
-        child: InkWell(
-          key: ValueKey<String>('${widget.idPrefix}.node.$keyPath'),
-          hoverColor: Colors.transparent,
-          splashColor: Colors.transparent,
-          highlightColor: Colors.transparent,
-          onTap: () => _selectNode(node),
+            ? theme.colors.muted.withValues(alpha: 0.65)
+            : Colors.transparent;
+
+        return ColoredBox(
+          color: background,
           child: Padding(
-            padding: EdgeInsets.only(left: 8 + depth * 18.0, right: 12),
+            padding: EdgeInsets.only(left: 6 + depth * 16.0, right: 12),
             child: Row(
               children: [
                 SizedBox(
                   width: 20,
-                  height: 34,
+                  height: _rowExtent,
                   child: node.isDirectory
                       ? GestureDetector(
                           key: ValueKey<String>(
@@ -260,12 +256,16 @@ class _SyncTreePanelState extends State<SyncTreePanel> {
                           ),
                           behavior: HitTestBehavior.opaque,
                           onTap: () => widget.onToggle(node),
-                          child: Icon(
-                            node.expanded
-                                ? Icons.expand_more
-                                : Icons.chevron_right,
-                            size: 18,
-                            color: theme.colorScheme.onSurfaceVariant,
+                          child: AnimatedRotation(
+                            turns: node.expanded ? 0.25 : 0,
+                            duration: const Duration(milliseconds: 160),
+                            curve: Curves.easeOutCubic,
+                            child: HugeIcon(
+                              icon: HugeIcons.strokeRoundedArrowRight01,
+                              size: 14,
+                              color: theme.colors.mutedForeground,
+                              strokeWidth: 2,
+                            ),
                           ),
                         )
                       : null,
@@ -273,54 +273,75 @@ class _SyncTreePanelState extends State<SyncTreePanel> {
                 const SizedBox(width: 2),
                 SizedBox(
                   width: 20,
-                  height: 34,
-                  child: Icon(
-                    node.isDirectory
-                        ? (node.expanded
-                              ? Icons.folder_open_outlined
-                              : Icons.folder_outlined)
-                        : Icons.insert_drive_file_outlined,
-                    size: 17,
-                    color: color,
+                  height: _rowExtent,
+                  child: Center(
+                    child: AppIcon(
+                      node.isDirectory
+                          ? folderIcon
+                          : HugeIcons.strokeRoundedFile01,
+                      size: 16,
+                      color: node.isDirectory
+                          ? theme.colors.primary
+                          : theme.colors.mutedForeground,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 7),
                 Expanded(
                   child: Text(
                     node.path.isEmpty ? widget.rootLabel : node.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 13,
+                    style: theme.typography.body.sm.copyWith(
                       fontWeight: node.isDirectory
                           ? FontWeight.w500
                           : FontWeight.w400,
                       color: selected
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.onSurface,
+                          ? theme.colors.primary
+                          : theme.colors.foreground,
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Text(
                   trailing,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 11,
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: appMonoStyle(
+                    context,
+                    size: 10.5,
+                    color: theme.colors.mutedForeground,
                   ),
                 ),
               ],
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
+}
 
-  void _selectNode(SyncTreeNode node) {
-    if (node.isDirectory) {
-      widget.onToggle(node);
-    }
-    widget.onSelect(node);
+class _HeaderAction extends StatelessWidget {
+  const _HeaderAction({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPress,
+  });
+
+  final String tooltip;
+  final List<List<dynamic>> icon;
+  final VoidCallback? onPress;
+
+  @override
+  Widget build(BuildContext context) {
+    return FTooltip(
+      tipBuilder: (context, _) => Text(tooltip),
+      child: FButton.icon(
+        onPress: onPress,
+        variant: FButtonVariant.ghost,
+        size: FButtonSizeVariant.xs,
+        child: AppIcon(icon, size: 15),
+      ),
+    );
   }
 }

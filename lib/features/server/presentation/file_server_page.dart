@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:forui/forui.dart';
 import 'package:flutter/services.dart';
+import 'package:hugeicons/hugeicons.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../app/ui.dart';
@@ -70,7 +72,7 @@ class _FileServerPageState extends State<FileServerPage> {
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
-        final theme = Theme.of(context);
+        final theme = FTheme.of(context);
         if (_loadError != null) {
           return Center(
             child: ConstrainedBox(
@@ -89,16 +91,14 @@ class _FileServerPageState extends State<FileServerPage> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                const FCircularProgress.loader(
+                  size: FCircularProgressSizeVariant.xs,
                 ),
                 const SizedBox(width: 10),
                 Text(
                   'Loading settings...',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: theme.typography.body.sm.copyWith(
+                    color: theme.colors.mutedForeground,
                   ),
                 ),
               ],
@@ -142,84 +142,184 @@ class _FileServerPageState extends State<FileServerPage> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
     final running = _controller.status == FileServerStatus.running;
     final color = _controller.status == FileServerStatus.error
-        ? theme.colorScheme.error
+        ? theme.colors.error
         : running
         ? const Color(0xFF2EA121)
-        : theme.colorScheme.onSurfaceVariant;
+        : theme.colors.mutedForeground;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+    return AppPageHeader(
+      title: 'File server',
+      subtitle: 'Share folders with other devices over HTTP on the LAN.',
+      icon: HugeIcons.strokeRoundedServerStack01,
+      actions: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(
-              Icons.dns_outlined,
-              size: 18,
-              color: theme.colorScheme.primary,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'File server',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  'Share folders with other devices over HTTP on the LAN.',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 7),
-          Text(
+        const SizedBox(width: 7),
+        Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: Text(
             _controller.statusLabel,
-            style: theme.textTheme.bodySmall?.copyWith(
+            style: theme.typography.body.sm.copyWith(
               color: color,
               fontWeight: FontWeight.w500,
             ),
           ),
-          const SizedBox(width: 12),
-          FilledButton.icon(
-            key: const ValueKey<String>('server.run'),
-            onPressed: _controller.isRunning
-                ? _controller.stop
-                : _controller.start,
-            icon: Icon(
-              _controller.isRunning ? Icons.stop : Icons.play_arrow,
-              size: 17,
-            ),
-            label: Text(
-              _controller.isRunning ? 'Stop server' : 'Run file server',
+        ),
+        FButton(
+          key: const ValueKey<String>('server.run'),
+          onPress: _controller.isRunning ? _controller.stop : _controller.start,
+          variant: _controller.isRunning
+              ? FButtonVariant.destructive
+              : FButtonVariant.primary,
+          prefix: AppIcon(
+            _controller.isRunning
+                ? HugeIcons.strokeRoundedStop
+                : HugeIcons.strokeRoundedPlay,
+            size: 14,
+            color: _controller.isRunning
+                ? theme.colors.errorForeground
+                : theme.colors.primaryForeground,
+          ),
+          child: Text(
+            _controller.isRunning ? 'Stop server' : 'Run file server',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildConnectionCard(BuildContext context) {
+    final theme = FTheme.of(context);
+    final addresses = _controller.addresses;
+    final selected = addresses.contains(_controller.selectedIp)
+        ? _controller.selectedIp
+        : null;
+
+    return AppSection(
+      title: 'Connection',
+      subtitle: 'Bind address and the token every client must send.',
+      contentPadding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: FTextField(
+                  key: const ValueKey<String>('server.token'),
+                  control: FTextFieldControl.managed(
+                    controller: _tokenController,
+                    onChange: (value) => _controller.updateToken(value.text),
+                  ),
+                  enabled: !_controller.isRunning,
+                  obscureText: _obscureToken,
+                  label: const Text('Input token'),
+                  description: const Text(
+                    'Clients must use the same token. It is required before '
+                    'the server starts.',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: FTooltip(
+                  tipBuilder: (context, _) =>
+                      Text(_obscureToken ? 'Show token' : 'Hide token'),
+                  child: FButton.icon(
+                    onPress: () =>
+                        setState(() => _obscureToken = !_obscureToken),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    child: AppIcon(
+                      _obscureToken
+                          ? HugeIcons.strokeRoundedView
+                          : HugeIcons.strokeRoundedViewOff,
+                      size: 15,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 3,
+                child: FSelect<String>(
+                  control: FSelectControl<String>.lifted(
+                    value: selected,
+                    onChange: (value) {
+                      if (value == null) return;
+                      _controller.selectAddress(value);
+                      _ipController.text = value;
+                    },
+                  ),
+                  items: {for (final address in addresses) address: address},
+                  enabled: !_controller.isRunning,
+                  label: const Text('Local IPv4'),
+                  hint: 'No IPv4 address found',
+                  description: const Text(
+                    'Shown for reference; binding uses 0.0.0.0.',
+                  ),
+                  size: FTextFieldSizeVariant.sm,
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 120,
+                child: FTextField(
+                  key: const ValueKey<String>('server.port'),
+                  control: FTextFieldControl.managed(
+                    controller: _portController,
+                    onChange: (value) {
+                      final port = int.tryParse(value.text);
+                      if (port != null && port > 0 && port < 65536) {
+                        _controller.updatePort(port);
+                      }
+                    },
+                  ),
+                  enabled: !_controller.isRunning,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  label: const Text('Port'),
+                  size: FTextFieldSizeVariant.sm,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: FButton(
+                  key: const ValueKey<String>('server.refreshIp'),
+                  onPress: _controller.isRunning
+                      ? null
+                      : () async {
+                          await _controller.refreshAddresses();
+                          _ipController.text = _controller.selectedIp ?? '';
+                        },
+                  variant: FButtonVariant.outline,
+                  prefix: AppIcon(HugeIcons.strokeRoundedRefresh, size: 14),
+                  child: const Text('Refresh IP'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'The server listens on 0.0.0.0:${_controller.config.port}. '
+            'Expose this port with your own frp/tunnel. Do not expose it '
+            'without a token.',
+            style: theme.typography.body.sm.copyWith(
+              color: theme.colors.mutedForeground,
             ),
           ),
         ],
@@ -227,213 +327,42 @@ class _FileServerPageState extends State<FileServerPage> {
     );
   }
 
-  Widget _buildConnectionCard(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.settings_outlined,
-                  size: 16,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  'Connection',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Bind address and the token every client must send.',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              key: const ValueKey<String>('server.token'),
-              controller: _tokenController,
-              enabled: !_controller.isRunning,
-              obscureText: _obscureToken,
-              decoration: InputDecoration(
-                labelText: 'Input token',
-                helperText:
-                    'Clients must use the same token. It is required '
-                    'before the server starts.',
-                suffixIcon: IconButton(
-                  tooltip: _obscureToken ? 'Show token' : 'Hide token',
-                  onPressed: () =>
-                      setState(() => _obscureToken = !_obscureToken),
-                  icon: Icon(
-                    _obscureToken ? Icons.visibility_off : Icons.visibility,
-                    size: 17,
-                  ),
-                ),
-              ),
-              onChanged: (value) => _controller.updateToken(value),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: 'Local IPv4',
-                      helperText: 'Shown for reference; binding uses 0.0.0.0.',
-                      isDense: true,
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value:
-                            _controller.addresses.contains(
-                              _controller.selectedIp,
-                            )
-                            ? _controller.selectedIp
-                            : null,
-                        isDense: true,
-                        isExpanded: true,
-                        borderRadius: BorderRadius.circular(10),
-                        hint: const Text('No IPv4 address found'),
-                        items: [
-                          for (final address in _controller.addresses)
-                            DropdownMenuItem<String>(
-                              value: address,
-                              child: Text(address),
-                            ),
-                        ],
-                        onChanged: _controller.isRunning
-                            ? null
-                            : (value) {
-                                if (value == null) return;
-                                _controller.selectAddress(value);
-                                _ipController.text = value;
-                              },
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 120,
-                  child: TextField(
-                    key: const ValueKey<String>('server.port'),
-                    controller: _portController,
-                    enabled: !_controller.isRunning,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(labelText: 'Port'),
-                    onChanged: (value) {
-                      final port = int.tryParse(value);
-                      if (port != null && port > 0 && port < 65536) {
-                        _controller.updatePort(port);
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton.icon(
-                  key: const ValueKey<String>('server.refreshIp'),
-                  onPressed: _controller.isRunning
-                      ? null
-                      : () async {
-                          await _controller.refreshAddresses();
-                          _ipController.text = _controller.selectedIp ?? '';
-                        },
-                  icon: const Icon(Icons.refresh, size: 16),
-                  label: const Text('Refresh IP'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'The server listens on 0.0.0.0:${_controller.config.port}. '
-              'Expose this port with your own frp/tunnel. Do not expose it '
-              'without a token.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildMountsCard(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    final theme = FTheme.of(context);
+    return AppSection(
+      title: 'Shared folders',
+      subtitle: 'Each folder is exposed as a named mount.',
+      actions: [
+        FButton(
+          key: const ValueKey<String>('server.sortMounts'),
+          onPress: _controller.config.mounts.length > 1 ? _sortMounts : null,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          prefix: AppIcon(HugeIcons.strokeRoundedSortingAZ01, size: 14),
+          child: const Text('Sort by name'),
+        ),
+        const SizedBox(width: 4),
+        FButton(
+          key: const ValueKey<String>('server.addMount'),
+          onPress: _controller.isRunning || _showDraftMount
+              ? null
+              : _startDraftMount,
+          variant: FButtonVariant.outline,
+          prefix: AppIcon(HugeIcons.strokeRoundedAdd01, size: 14),
+          child: const Text('Add folder'),
+        ),
+      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Shared folders',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Each folder is exposed as a named mount.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                TextButton.icon(
-                  key: const ValueKey<String>('server.sortMounts'),
-                  onPressed: _controller.config.mounts.length > 1
-                      ? _sortMounts
-                      : null,
-                  icon: const Icon(Icons.sort_by_alpha, size: 16),
-                  label: const Text('Sort by name'),
-                ),
-                const SizedBox(width: 4),
-                OutlinedButton.icon(
-                  key: const ValueKey<String>('server.addMount'),
-                  onPressed: _controller.isRunning || _showDraftMount
-                      ? null
-                      : _startDraftMount,
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Add folder'),
-                ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: theme.colorScheme.outlineVariant),
           if (_controller.config.mounts.isEmpty && !_showDraftMount)
             Padding(
               padding: const EdgeInsets.all(28),
               child: Center(
                 child: Text(
                   'No folders yet. Click "Add folder" to share one.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: theme.typography.body.sm.copyWith(
+                    color: theme.colors.mutedForeground,
                   ),
                 ),
               ),
@@ -652,7 +581,7 @@ class _MountRowState extends State<_MountRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
     return Container(
       key: ValueKey<String>('server.mount.${widget.index}'),
       padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
@@ -660,11 +589,7 @@ class _MountRowState extends State<_MountRow> {
         border: Border(
           top: widget.index == 0
               ? BorderSide.none
-              : BorderSide(
-                  color: theme.colorScheme.outlineVariant.withValues(
-                    alpha: 0.5,
-                  ),
-                ),
+              : BorderSide(color: theme.colors.border),
         ),
       ),
       child: Row(
@@ -674,57 +599,45 @@ class _MountRowState extends State<_MountRow> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextField(
-                  key: ValueKey<String>('server.mount.name.${widget.index}'),
-                  controller: _name,
-                  focusNode: _nameFocus,
-                  enabled: widget.enabled,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                  decoration: const InputDecoration(
-                    hintText: 'Folder name',
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(6)),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: FTextField(
+                        key: ValueKey<String>(
+                          'server.mount.name.${widget.index}',
+                        ),
+                        control: FTextFieldControl.managed(controller: _name),
+                        focusNode: _nameFocus,
+                        enabled: widget.enabled,
+                        size: FTextFieldSizeVariant.sm,
+                        hint: 'Folder name',
+                        onSubmit: (_) => _commit(),
+                      ),
                     ),
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 9,
+                    const SizedBox(width: 6),
+                    Expanded(
+                      flex: 2,
+                      child: FTextField(
+                        key: ValueKey<String>(
+                          'server.mount.path.${widget.index}',
+                        ),
+                        control: FTextFieldControl.managed(controller: _path),
+                        focusNode: _pathFocus,
+                        enabled: widget.enabled,
+                        size: FTextFieldSizeVariant.sm,
+                        hint: '/path/to/folder',
+                        onSubmit: (_) => _commit(),
+                      ),
                     ),
-                  ),
-                  onSubmitted: (_) => _commit(),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  key: ValueKey<String>('server.mount.path.${widget.index}'),
-                  controller: _path,
-                  focusNode: _pathFocus,
-                  enabled: widget.enabled,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontFamily: 'monospace',
-                    fontSize: 11,
-                  ),
-                  decoration: const InputDecoration(
-                    hintText: '/path/to/folder',
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(6)),
-                    ),
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 9,
-                    ),
-                  ),
-                  onSubmitted: (_) => _commit(),
+                  ],
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 6),
                   Text(
                     _error!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                      fontSize: 11,
+                    style: theme.typography.body.xs2.copyWith(
+                      color: theme.colors.error,
                     ),
                   ),
                 ],
@@ -732,21 +645,18 @@ class _MountRowState extends State<_MountRow> {
             ),
           ),
           const SizedBox(width: 4),
-          IconButton(
+          _MountAction(
             key: ValueKey<String>('server.mount.browse.${widget.index}'),
             tooltip: 'Browse',
-            onPressed: widget.enabled ? widget.onBrowse : null,
-            icon: const Icon(Icons.folder_open_outlined, size: 16),
+            icon: HugeIcons.strokeRoundedFolderOpen,
+            onPress: widget.enabled ? widget.onBrowse : null,
           ),
-          IconButton(
+          _MountAction(
             key: ValueKey<String>('server.mount.delete.${widget.index}'),
             tooltip: 'Remove',
-            onPressed: widget.enabled ? widget.onDelete : null,
-            icon: Icon(
-              Icons.delete_outline,
-              size: 16,
-              color: theme.colorScheme.error,
-            ),
+            icon: HugeIcons.strokeRoundedDelete02,
+            color: theme.colors.error,
+            onPress: widget.enabled ? widget.onDelete : null,
           ),
         ],
       ),
@@ -855,18 +765,14 @@ class _NewMountRowState extends State<_NewMountRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
     final editable = widget.enabled && !_submitting;
     return Container(
       key: const ValueKey<String>('server.mount.new'),
       padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
       decoration: BoxDecoration(
-        color: theme.colorScheme.primary.withValues(alpha: 0.04),
-        border: Border(
-          top: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-          ),
-        ),
+        color: theme.colors.primary.withValues(alpha: 0.04),
+        border: Border(top: BorderSide(color: theme.colors.border)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -875,80 +781,97 @@ class _NewMountRowState extends State<_NewMountRow> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextField(
+                FTextField(
                   key: const ValueKey<String>('server.mount.new.name'),
-                  controller: _name,
+                  control: FTextFieldControl.managed(
+                    controller: _name,
+                    onChange: (_) => _nameTouched = true,
+                  ),
                   focusNode: _nameFocus,
                   enabled: editable,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                  decoration: const InputDecoration(
-                    hintText: 'Folder name',
-                    helperText: 'Auto-filled from the folder path',
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(6)),
-                    ),
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 9,
-                    ),
-                  ),
-                  onChanged: (_) => _nameTouched = true,
-                  onSubmitted: (_) => _pathFocus.requestFocus(),
+                  size: FTextFieldSizeVariant.sm,
+                  hint: 'Folder name',
+                  description: const Text('Auto-filled from the folder path'),
+                  onSubmit: (_) => _pathFocus.requestFocus(),
                 ),
                 const SizedBox(height: 6),
-                TextField(
-                  key: const ValueKey<String>('server.mount.new.path'),
-                  controller: _path,
-                  focusNode: _pathFocus,
-                  enabled: editable,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontFamily: 'monospace',
-                    fontSize: 11,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: '/path/to/folder',
-                    helperText: 'Press Enter to add; a file path is rejected',
-                    isDense: true,
-                    border: const OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(6)),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: FTextField(
+                        key: const ValueKey<String>('server.mount.new.path'),
+                        control: FTextFieldControl.managed(controller: _path),
+                        focusNode: _pathFocus,
+                        enabled: editable,
+                        size: FTextFieldSizeVariant.sm,
+                        hint: '/path/to/folder',
+                        description: const Text(
+                          'Press Enter to add; a file path is rejected',
+                        ),
+                        onSubmit: (_) => _submit(),
+                      ),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 9,
+                    const SizedBox(width: 4),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: _MountAction(
+                        key: const ValueKey<String>('server.mount.new.browse'),
+                        tooltip: 'Browse',
+                        icon: HugeIcons.strokeRoundedFolderOpen,
+                        onPress: editable ? _browse : null,
+                      ),
                     ),
-                    suffixIcon: IconButton(
-                      key: const ValueKey<String>('server.mount.new.browse'),
-                      tooltip: 'Browse',
-                      onPressed: editable ? _browse : null,
-                      icon: const Icon(Icons.folder_open_outlined, size: 16),
-                    ),
-                  ),
-                  onChanged: _syncNameFromPath,
-                  onSubmitted: (_) => _submit(),
+                  ],
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 6),
                   Text(
                     _error!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                      fontSize: 11,
+                    style: theme.typography.body.xs2.copyWith(
+                      color: theme.colors.error,
                     ),
                   ),
                 ],
               ],
             ),
           ),
-          IconButton(
+          const SizedBox(width: 4),
+          _MountAction(
             key: const ValueKey<String>('server.mount.new.cancel'),
             tooltip: 'Cancel',
-            onPressed: _submitting ? null : widget.onCancel,
-            icon: const Icon(Icons.close, size: 16),
+            icon: HugeIcons.strokeRoundedCancel01,
+            onPress: _submitting ? null : widget.onCancel,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MountAction extends StatelessWidget {
+  const _MountAction({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPress,
+    this.color,
+  });
+
+  final String tooltip;
+  final List<List<dynamic>> icon;
+  final VoidCallback? onPress;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return FTooltip(
+      tipBuilder: (context, _) => Text(tooltip),
+      child: FButton.icon(
+        onPress: onPress,
+        variant: FButtonVariant.ghost,
+        size: FButtonSizeVariant.xs,
+        child: AppIcon(icon, size: 15, color: color),
       ),
     );
   }

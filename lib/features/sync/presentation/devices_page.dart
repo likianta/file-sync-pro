@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
+import 'package:forui/forui.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/ui.dart';
 import '../../transport/http_transport.dart';
 import '../application/sync_client_config.dart';
 import '../application/sync_config_store.dart';
@@ -44,22 +46,20 @@ class _DevicesPageState extends State<DevicesPage> {
     return ListenableBuilder(
       listenable: widget.store,
       builder: (context, _) {
-        final theme = Theme.of(context);
+        final theme = FTheme.of(context);
         if (!widget.store.loaded) {
           return Center(
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                const FCircularProgress.loader(
+                  size: FCircularProgressSizeVariant.xs,
                 ),
                 const SizedBox(width: 10),
                 Text(
                   'Loading devices...',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: theme.typography.body.sm.copyWith(
+                    color: theme.colors.mutedForeground,
                   ),
                 ),
               ],
@@ -69,15 +69,30 @@ class _DevicesPageState extends State<DevicesPage> {
         final devices = widget.store.devices;
         return Column(
           children: [
-            _PageHeader(onAdd: _openAddDeviceDialog),
+            AppPageHeader(
+              title: 'Devices',
+              subtitle:
+                  'Peer devices are stored as cards below. Online status is '
+                  'checked on demand before pairing or syncing.',
+              icon: HugeIcons.strokeRoundedComputer,
+              actions: [
+                FButton(
+                  key: const ValueKey<String>('devices.add'),
+                  onPress: _openAddDeviceDialog,
+                  variant: FButtonVariant.outline,
+                  prefix: AppIcon(HugeIcons.strokeRoundedAdd01, size: 14),
+                  child: const Text('Add device'),
+                ),
+              ],
+            ),
             Expanded(
               child: devices.isEmpty
                   ? _EmptyDevices(onAdd: _openAddDeviceDialog)
                   : LayoutBuilder(
                       builder: (context, constraints) {
                         const spacing = 16.0;
-                        const minCardWidth = 280.0;
-                        const maxCardWidth = 400.0;
+                        const minCardWidth = 300.0;
+                        const maxCardWidth = 420.0;
                         final available = math.max(
                           0.0,
                           constraints.maxWidth - 40,
@@ -116,60 +131,6 @@ class _DevicesPageState extends State<DevicesPage> {
           ],
         );
       },
-    );
-  }
-}
-
-class _PageHeader extends StatelessWidget {
-  const _PageHeader({required this.onAdd});
-
-  final VoidCallback onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Devices',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Peer devices are stored as cards as below. The online '
-                  'status is not auto-detected; check it before pairing, '
-                  'scanning, or syncing with them.',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          OutlinedButton.icon(
-            key: const ValueKey<String>('devices.add'),
-            onPressed: onAdd,
-            icon: const Icon(Icons.add, size: 16),
-            label: const Text('Add device'),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -430,7 +391,7 @@ class _DeviceCardState extends State<_DeviceCard> {
       title: 'Delete sync pair?',
       message:
           'Remove "${pair.name}" from this device. Files are not deleted; '
-          'only the pair configuration and its state remain on disk.',
+          'only the pair configuration and its state are removed.',
       confirmLabel: 'Delete',
       confirmKey: ValueKey<String>('devices.pair.deleteConfirm.${pair.name}'),
     );
@@ -440,14 +401,16 @@ class _DeviceCardState extends State<_DeviceCard> {
   }
 
   void _toast(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showFToast(
+      context: context,
+      title: Text(message),
+      duration: const Duration(seconds: 4),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
     final device = _device;
     final pairs = widget.store.config.pairsForDevice(device.id);
     final history = [
@@ -455,7 +418,7 @@ class _DeviceCardState extends State<_DeviceCard> {
         if (address != '${device.resolvedHost}:${device.port}') address,
     ];
 
-    return Card(
+    return FCard(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
         child: Column(
@@ -463,143 +426,155 @@ class _DeviceCardState extends State<_DeviceCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
                   width: 30,
                   height: 30,
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
+                    color: theme.colors.primary.withValues(alpha: 0.1),
+                    borderRadius: theme.style.borderRadius.xs,
                   ),
-                  child: Icon(
-                    Icons.devices,
-                    size: 17,
-                    color: theme.colorScheme.primary,
+                  child: Center(
+                    child: AppIcon(
+                      HugeIcons.strokeRoundedComputer,
+                      size: 16,
+                      color: theme.colors.primary,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                _CapsuleTag(
-                  label: device.isLocal ? 'Local' : 'Remote',
-                  color: const Color(0xFF2563EB),
-                  tint: const Color(0xFFDBEAFE),
                 ),
                 const SizedBox(width: 6),
-                _CapsuleTag(
-                  label: _platformLabel(device),
-                  color: device.platform == null
-                      ? const Color(0xFF64748B)
-                      : const Color(0xFF0F766E),
-                  tint: device.platform == null
-                      ? const Color(0xFFE2E8F0)
-                      : const Color(0xFFCCFBF1),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
                 Expanded(
-                  child: TextField(
+                  child: FTextField(
                     key: ValueKey<String>('devices.name.${device.id}'),
-                    controller: _name,
+                    control: FTextFieldControl.managed(controller: _name),
                     focusNode: _nameFocus,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                    decoration: const InputDecoration(
-                      hintText: 'Device name',
-                      isDense: true,
-                      border: InputBorder.none,
-                      contentPadding: EdgeInsets.symmetric(vertical: 8),
-                    ),
-                    onSubmitted: (_) => _commitName(),
+                    size: FTextFieldSizeVariant.sm,
+                    hint: 'Device name',
+                    onSubmit: (_) => _commitName(),
                   ),
                 ),
-                IconButton(
+                const SizedBox(width: 2),
+                _IconAction(
                   key: ValueKey<String>('devices.advanced.${device.id}'),
                   tooltip: 'Advanced settings',
-                  onPressed: _openAdvancedSettings,
-                  icon: const Icon(Icons.tune, size: 17),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: ValueKey<String>('devices.address.${device.id}'),
-                    controller: _address,
-                    focusNode: _addressFocus,
-                    keyboardType: TextInputType.url,
-                    style: _monospace(theme, 12),
-                    decoration: const InputDecoration(
-                      hintText: 'host:port',
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(vertical: 8),
-                    ),
-                    onSubmitted: (_) => _commitAddress(),
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  key: ValueKey<String>('devices.address.history.${device.id}'),
-                  tooltip: 'Recent addresses',
-                  enabled: history.isNotEmpty,
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    Icons.arrow_drop_down,
-                    size: 18,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  onSelected: _selectAddress,
-                  itemBuilder: (context) => [
-                    if (history.isEmpty)
-                      const PopupMenuItem<String>(
-                        enabled: false,
-                        child: Text('No recent addresses'),
-                      )
-                    else
-                      for (final address in history)
-                        PopupMenuItem<String>(
-                          value: address,
-                          child: Text(address),
-                        ),
-                  ],
-                ),
-                IconButton(
-                  key: ValueKey<String>('devices.test.${device.id}'),
-                  tooltip: _testDetail ?? 'Test reachability',
-                  onPressed: _testing ? null : _testReachability,
-                  icon: _testing
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(
-                          _online == null
-                              ? Icons.wifi_tethering
-                              : (_online!
-                                    ? Icons.check_circle_outline
-                                    : Icons.error_outline),
-                          size: 18,
-                          color: _online == null
-                              ? theme.colorScheme.onSurfaceVariant
-                              : (_online!
-                                    ? const Color(0xFF059669)
-                                    : theme.colorScheme.error),
-                        ),
+                  icon: HugeIcons.strokeRoundedSettings02,
+                  onPress: _openAdvancedSettings,
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            Divider(height: 20, color: theme.colorScheme.outlineVariant),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: FTextField(
+                    key: ValueKey<String>('devices.address.${device.id}'),
+                    control: FTextFieldControl.managed(controller: _address),
+                    focusNode: _addressFocus,
+                    size: FTextFieldSizeVariant.sm,
+                    keyboardType: TextInputType.url,
+                    hint: 'host:port',
+                    onSubmit: (_) => _commitAddress(),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                FPopoverMenu(
+                  key: ValueKey<String>('devices.address.history.${device.id}'),
+                  menu: [
+                    FItemGroup(
+                      children: [
+                        if (history.isEmpty)
+                          FItem(
+                            title: const Text('No recent addresses'),
+                            enabled: false,
+                          )
+                        else
+                          for (final address in history)
+                            FItem(
+                              title: Text(
+                                address,
+                                style: appMonoStyle(context, size: 11.5),
+                              ),
+                              onPress: () => _selectAddress(address),
+                            ),
+                      ],
+                    ),
+                  ],
+                  builder: (context, controller, child) => FTooltip(
+                    tipBuilder: (context, _) => const Text('Recent addresses'),
+                    child: FButton.icon(
+                      onPress: () => controller.toggle(),
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      child: AppIcon(
+                        HugeIcons.strokeRoundedUnfoldMore,
+                        size: 15,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                _IconAction(
+                  key: ValueKey<String>('devices.test.${device.id}'),
+                  tooltip: _testDetail ?? 'Test reachability',
+                  icon: _testing
+                      ? HugeIcons.strokeRoundedLoading03
+                      : _online == null
+                      ? HugeIcons.strokeRoundedWifi01
+                      : _online!
+                      ? HugeIcons.strokeRoundedCheckmarkCircle02
+                      : HugeIcons.strokeRoundedAlertCircle,
+                  color: _online == null
+                      ? theme.colors.mutedForeground
+                      : _online!
+                      ? const Color(0xFF2EA121)
+                      : theme.colors.error,
+                  onPress: _testing ? null : _testReachability,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                FBadge(
+                  variant: device.isLocal
+                      ? FBadgeVariant.primary
+                      : FBadgeVariant.secondary,
+                  child: Text(device.isLocal ? 'Local' : 'Remote'),
+                ),
+                const SizedBox(width: 6),
+                FBadge(
+                  variant: FBadgeVariant.outline,
+                  child: Text(_platformLabel(device)),
+                ),
+                if (_testDetail != null) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _testDetail!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.typography.body.xs2.copyWith(
+                        color: _online == true
+                            ? const Color(0xFF2EA121)
+                            : theme.colors.error,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 10),
+            Container(height: 1, color: theme.colors.border),
+            const SizedBox(height: 8),
             if (pairs.isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Text(
                   'No pairs yet.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: theme.typography.body.sm.copyWith(
+                    color: theme.colors.mutedForeground,
                   ),
                 ),
               )
@@ -617,25 +592,19 @@ class _DeviceCardState extends State<_DeviceCard> {
                     onDelete: () => _deletePair(pair),
                   ),
                 ),
-            InkWell(
-              key: ValueKey<String>('devices.pair.add.${device.id}'),
-              borderRadius: BorderRadius.circular(6),
-              onTap: _addPair,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Row(
-                  children: [
-                    Icon(Icons.add, size: 15, color: theme.colorScheme.primary),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Add pair',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                  ],
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FButton(
+                key: ValueKey<String>('devices.pair.add.${device.id}'),
+                onPress: _addPair,
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.xs,
+                prefix: AppIcon(
+                  HugeIcons.strokeRoundedAdd01,
+                  size: 13,
+                  color: theme.colors.primary,
                 ),
+                child: const Text('Add pair'),
               ),
             ),
           ],
@@ -651,52 +620,31 @@ class _DeviceCardState extends State<_DeviceCard> {
     }
     return (device.platform ?? device.type).label;
   }
-
-  static TextStyle? _monospace(ThemeData theme, double size) {
-    return theme.textTheme.bodySmall?.copyWith(
-      fontSize: size,
-      fontFamily: defaultTargetPlatform == TargetPlatform.macOS
-          ? 'Menlo'
-          : 'monospace',
-      fontFamilyFallback: const [
-        'SF Mono',
-        'Menlo',
-        'Consolas',
-        'Courier New',
-        'Roboto Mono',
-        'Droid Sans Mono',
-        'PingFang SC',
-        'Noto Sans CJK SC',
-        'Noto Sans SC',
-      ],
-    );
-  }
 }
 
-class _CapsuleTag extends StatelessWidget {
-  const _CapsuleTag({required this.label, required this.color, this.tint});
+class _IconAction extends StatelessWidget {
+  const _IconAction({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPress,
+    this.color,
+  });
 
-  final String label;
-  final Color color;
-  final Color? tint;
+  final String tooltip;
+  final List<List<dynamic>> icon;
+  final VoidCallback? onPress;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final bg = (tint ?? color).withValues(alpha: tint != null ? 0.55 : 0.14);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.bodySmall?.copyWith(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
+    return FTooltip(
+      tipBuilder: (context, _) => Text(tooltip),
+      child: FButton.icon(
+        onPress: onPress,
+        variant: FButtonVariant.ghost,
+        size: FButtonSizeVariant.xs,
+        child: AppIcon(icon, size: 15, color: color),
       ),
     );
   }
@@ -718,19 +666,19 @@ class _PairRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = FTheme.of(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 2, 2, 2),
+      padding: const EdgeInsets.fromLTRB(9, 2, 2, 2),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(6),
+        color: theme.colors.muted.withValues(alpha: 0.55),
+        borderRadius: theme.style.borderRadius.xs,
       ),
       child: Row(
         children: [
-          Icon(
-            Icons.folder_outlined,
+          AppIcon(
+            HugeIcons.strokeRoundedFolder01,
             size: 14,
-            color: theme.colorScheme.onSurfaceVariant,
+            color: theme.colors.primary,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -738,26 +686,23 @@ class _PairRow extends StatelessWidget {
               pair.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
+              style: theme.typography.body.sm.copyWith(
                 fontWeight: FontWeight.w500,
               ),
             ),
           ),
-          IconButton(
+          _IconAction(
             key: ValueKey<String>('devices.pair.edit.$deviceId.${pair.name}'),
             tooltip: 'Edit pair',
-            onPressed: onEdit,
-            icon: const Icon(Icons.settings_outlined, size: 16),
+            icon: HugeIcons.strokeRoundedPencilEdit02,
+            onPress: onEdit,
           ),
-          IconButton(
+          _IconAction(
             key: ValueKey<String>('devices.pair.delete.$deviceId.${pair.name}'),
             tooltip: 'Delete pair',
-            onPressed: onDelete,
-            icon: Icon(
-              Icons.delete_outline,
-              size: 16,
-              color: theme.colorScheme.error,
-            ),
+            icon: HugeIcons.strokeRoundedDelete02,
+            color: theme.colors.error,
+            onPress: onDelete,
           ),
         ],
       ),
@@ -772,52 +717,25 @@ class _EmptyDevices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(
-              Icons.devices,
-              size: 24,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'No peer devices yet.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Add a device to describe the peer and the mounts it shares.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 18),
-          FilledButton.icon(
-            key: const ValueKey<String>('devices.emptyAdd'),
-            onPressed: onAdd,
-            icon: const Icon(Icons.add, size: 16),
-            label: const Text('Add device'),
-          ),
-        ],
+    return AppEmptyState(
+      icon: HugeIcons.strokeRoundedComputer,
+      title: 'No peer devices yet',
+      message: 'Add a device to describe the peer and the mounts it shares.',
+      action: FButton(
+        key: const ValueKey<String>('devices.emptyAdd'),
+        onPress: onAdd,
+        prefix: AppIcon(
+          HugeIcons.strokeRoundedAdd01,
+          size: 14,
+          color: FTheme.of(context).colors.primaryForeground,
+        ),
+        child: const Text('Add device'),
       ),
     );
   }
 }
 
-/// Shows a Material confirmation dialog.
+/// Shows a Forui confirmation dialog.
 Future<bool> _confirm(
   BuildContext context, {
   required String title,
@@ -825,27 +743,47 @@ Future<bool> _confirm(
   required String confirmLabel,
   Key? confirmKey,
 }) async {
-  final theme = Theme.of(context);
-  final result = await showDialog<bool>(
+  final result = await showFDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: Text(message, style: theme.textTheme.bodyMedium),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+    builder: (context, style, animation) => FDialog(
+      builder: (context, style) => Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: FTheme.of(context).typography.body.md
+                  .copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              style: FTheme.of(context).typography.body.sm
+                  .copyWith(color: FTheme.of(context).colors.mutedForeground),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                FButton(
+                  onPress: () => Navigator.of(context).pop(false),
+                  variant: FButtonVariant.ghost,
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 8),
+                FButton(
+                  key: confirmKey,
+                  onPress: () => Navigator.of(context).pop(true),
+                  variant: FButtonVariant.destructive,
+                  child: Text(confirmLabel),
+                ),
+              ],
+            ),
+          ],
         ),
-        FilledButton(
-          key: confirmKey,
-          style: FilledButton.styleFrom(
-            backgroundColor: theme.colorScheme.error,
-            foregroundColor: theme.colorScheme.onError,
-          ),
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(confirmLabel),
-        ),
-      ],
+      ),
     ),
   );
   return result == true;
