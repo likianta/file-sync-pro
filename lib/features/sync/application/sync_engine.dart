@@ -107,6 +107,21 @@ enum SyncDirection {
   both,
 }
 
+/// How the two sides are compared.
+///
+/// [regular] is the three-way comparison against the stored base. The other
+/// values mirror one side onto the other, ignoring the base: the target's
+/// extra files are deleted and differing files are overwritten.
+enum SyncAlignment {
+  regular('Regular'),
+  left('Align to left'),
+  right('Align to right');
+
+  const SyncAlignment(this.label);
+
+  final String label;
+}
+
 enum ScanPhase { local, remote }
 
 final class ConflictResolutionReport {
@@ -244,17 +259,30 @@ final class SyncEngine {
     SideSnapshot aSnapshot,
     SideSnapshot bSnapshot, {
     String? subPath,
+    SyncAlignment alignment = SyncAlignment.regular,
   }) {
     final aManifest = aSnapshot.current.toManifest(root: a.id);
     final bManifest = bSnapshot.current.toManifest(root: b.id);
     final baseA = aSnapshot.base.toManifest(root: a.id);
     final baseB = bSnapshot.base.toManifest(root: b.id);
-    final plan = SyncPlanner.plan(
-      base: baseA,
-      baseB: baseB,
-      a: aManifest,
-      b: bManifest,
-    );
+    final plan = switch (alignment) {
+      SyncAlignment.regular => SyncPlanner.plan(
+        base: baseA,
+        baseB: baseB,
+        a: aManifest,
+        b: bManifest,
+      ),
+      SyncAlignment.left => SyncPlanner.mirror(
+        source: aManifest,
+        target: bManifest,
+        toRight: true,
+      ),
+      SyncAlignment.right => SyncPlanner.mirror(
+        source: bManifest,
+        target: aManifest,
+        toRight: false,
+      ),
+    };
     return SyncPreview(
       baseA: baseA,
       baseB: baseB,

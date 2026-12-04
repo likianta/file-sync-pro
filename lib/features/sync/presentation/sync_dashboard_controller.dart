@@ -423,7 +423,10 @@ final class SyncDashboardController extends ChangeNotifier {
   }
 
   /// Builds a diff from the current snapshots without scanning.
-  Future<void> check({String? subPath}) async {
+  Future<void> check({
+    String? subPath,
+    SyncAlignment alignment = SyncAlignment.regular,
+  }) async {
     if (busy) return;
     if (_needsInitialScan ||
         _localSnapshot == null ||
@@ -450,6 +453,7 @@ final class SyncDashboardController extends ChangeNotifier {
         _localSnapshot!,
         _remoteSnapshot!,
         subPath: scope,
+        alignment: alignment,
       );
       _diffPreview = preview;
       if (scope == null) {
@@ -472,7 +476,11 @@ final class SyncDashboardController extends ChangeNotifier {
   }
 
   /// Runs a two-way or one-way sync for [subPath] (null means the whole tree).
-  Future<void> run({required SyncDirection direction, String? subPath}) async {
+  Future<void> run({
+    required SyncDirection direction,
+    String? subPath,
+    SyncAlignment alignment = SyncAlignment.regular,
+  }) async {
     if (busy) return;
     if (_needsInitialScan ||
         _localSnapshot == null ||
@@ -499,9 +507,13 @@ final class SyncDashboardController extends ChangeNotifier {
 
     final engine = _createEngine();
     try {
-      final preview =
-          _preview ??
-          engine.planFromSnapshots(_localSnapshot!, _remoteSnapshot!);
+      // Replan with the requested alignment so a mode change does not need a
+      // separate Check before Sync.
+      final preview = engine.planFromSnapshots(
+        _localSnapshot!,
+        _remoteSnapshot!,
+        alignment: alignment,
+      );
       final report = await engine.execute(
         preview,
         aSnapshot: _localSnapshot!,

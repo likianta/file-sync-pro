@@ -244,6 +244,51 @@ void main() {
     });
   });
 
+  group('SyncPlanner mirror', () {
+    test('mirrors the source onto the target', () {
+      final plan = SyncPlanner.mirror(
+        source: _manifest({
+          'keep.txt': _file('same'),
+          'new.txt': _file('new'),
+          'changed.txt': _file('source'),
+          'docs': _dir(),
+        }),
+        target: _manifest({
+          'keep.txt': _file('same'),
+          'extra.txt': _file('extra'),
+          'changed.txt': _file('target'),
+          'old-dir': _dir(),
+        }),
+        toRight: false,
+      );
+
+      final kinds = {
+        for (final action in plan.actions) action.path: action.kind,
+      };
+      expect(kinds['new.txt'], SyncActionKind.createLeft);
+      expect(kinds['changed.txt'], SyncActionKind.updateLeft);
+      expect(kinds['extra.txt'], SyncActionKind.deleteLeft);
+      expect(kinds['docs'], SyncActionKind.createLeft);
+      expect(kinds['old-dir'], SyncActionKind.deleteLeft);
+      expect(kinds.containsKey('keep.txt'), isFalse);
+      expect(plan.conflicts, isEmpty);
+    });
+
+    test('targets the right side when requested', () {
+      final plan = SyncPlanner.mirror(
+        source: _manifest({'a.txt': _file('a')}),
+        target: _manifest({'b.txt': _file('b')}),
+        toRight: true,
+      );
+
+      final kinds = {
+        for (final action in plan.actions) action.path: action.kind,
+      };
+      expect(kinds['a.txt'], SyncActionKind.createRight);
+      expect(kinds['b.txt'], SyncActionKind.deleteRight);
+    });
+  });
+
   test('plan counts actions by category', () {
     final plan = SyncPlanner.plan(
       base: _manifest({'changed.txt': _file('old'), 'gone.txt': _file('x')}),

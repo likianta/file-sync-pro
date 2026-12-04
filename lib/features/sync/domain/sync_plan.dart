@@ -274,4 +274,74 @@ final class SyncPlanner {
 
     return SyncPlan(actions: actions, conflicts: conflicts);
   }
+
+  /// Mirrors [source] onto [target]: target-only entries are deleted and
+  /// differing files are overwritten with the source copy.
+  ///
+  /// This is the "align to one side" mode. It ignores base snapshots and never
+  /// reports conflicts, so [toRight] states whether the target is B.
+  static SyncPlan mirror({
+    required Manifest source,
+    required Manifest target,
+    required bool toRight,
+  }) {
+    final paths = <String>{
+      ...source.entries.keys,
+      ...target.entries.keys,
+    }.toList()..sort();
+
+    final actions = <SyncAction>[];
+
+    for (final path in paths) {
+      final sourceEntry = source.entries[path];
+      final targetEntry = target.entries[path];
+
+      if (sourceEntry == null && targetEntry == null) continue;
+
+      if (sourceEntry != null && targetEntry != null) {
+        if (sourceEntry.sameContent(targetEntry)) continue;
+        // A file cannot be replaced by a directory in the same pass; leave the
+        // path alone instead of guessing.
+        if (sourceEntry.isDirectory != targetEntry.isDirectory) continue;
+        if (sourceEntry.isDirectory) continue;
+        actions.add(
+          SyncAction(
+            kind: toRight
+                ? SyncActionKind.updateRight
+                : SyncActionKind.updateLeft,
+            path: path,
+            reason: ActionReason.updated,
+            entry: sourceEntry,
+          ),
+        );
+        continue;
+      }
+
+      if (sourceEntry != null) {
+        actions.add(
+          SyncAction(
+            kind: toRight
+                ? SyncActionKind.createRight
+                : SyncActionKind.createLeft,
+            path: path,
+            reason: ActionReason.created,
+            entry: sourceEntry,
+          ),
+        );
+      } else {
+        actions.add(
+          SyncAction(
+            kind: toRight
+                ? SyncActionKind.deleteRight
+                : SyncActionKind.deleteLeft,
+            path: path,
+            reason: ActionReason.deleted,
+            entry: targetEntry,
+          ),
+        );
+      }
+    }
+
+    return SyncPlan(actions: actions, conflicts: const []);
+  }
 }

@@ -467,6 +467,39 @@ void main() {
     expect(await _read(bob, 'doc.txt'), 'v2\n');
   });
 
+  test('aligning to one side mirrors it onto the other', () async {
+    await _file(alice, 'left-only.txt').writeAsString('left\n');
+    await _file(alice, 'shared.txt').writeAsString('local\n');
+    await _file(bob, 'right-only.txt').writeAsString('right\n');
+    await _file(bob, 'shared.txt').writeAsString('remote\n');
+    await _file(bob, 'right-dir/keep.txt').writeAsString('x\n');
+
+    await withEngine((engine) async {
+      final scanned = await engine.scanBoth(createIfMissing: true);
+      final preview = engine.planFromSnapshots(
+        scanned.a,
+        scanned.b,
+        alignment: SyncAlignment.right,
+      );
+
+      final kinds = {
+        for (final action in preview.plan.actions) action.path: action.kind,
+      };
+      expect(kinds['left-only.txt'], SyncActionKind.deleteLeft);
+      expect(kinds['right-only.txt'], SyncActionKind.createLeft);
+      expect(kinds['shared.txt'], SyncActionKind.updateLeft);
+      expect(kinds['right-dir'], SyncActionKind.createLeft);
+      expect(preview.plan.conflicts, isEmpty);
+
+      await engine.execute(preview, aSnapshot: scanned.a, bSnapshot: scanned.b);
+    });
+
+    expect(await _exists(alice, 'left-only.txt'), isFalse);
+    expect(await _read(alice, 'right-only.txt'), 'right\n');
+    expect(await _read(alice, 'shared.txt'), 'remote\n');
+    expect(await _read(alice, 'right-dir/keep.txt'), 'x\n');
+  });
+
   test('uses the ignores stored in the snapshot', () async {
     await _file(alice, '.file_sync_shot.json').writeAsString(
       jsonEncode({

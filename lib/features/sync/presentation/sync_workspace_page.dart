@@ -40,6 +40,7 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
   String _rightSelection = '';
   String _activePath = '';
   bool _autoLocate = true;
+  SyncAlignment _alignment = SyncAlignment.regular;
   bool _logExpanded = false;
   bool _initialScanDialogOpen = false;
 
@@ -95,6 +96,8 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
       _leftSelection = '';
       _rightSelection = '';
       _activePath = '';
+      // A one-side alignment is destructive, so never carry it to another pair.
+      _alignment = SyncAlignment.regular;
       final controller = _controller;
       if (controller != null) {
         controller.addListener(_onControllerChanged);
@@ -334,6 +337,11 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
     });
   }
 
+  void _setAlignment(SyncAlignment value) {
+    if (value == _alignment) return;
+    setState(() => _alignment = value);
+  }
+
   Future<void> _browseLocalRoot() async {
     final pair = _currentPair;
     if (pair == null) return;
@@ -352,7 +360,10 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
     final controller = _controller;
     if (controller == null || controller.busy) return;
     if (!await _ensureSnapshots(controller)) return;
-    await controller.check(subPath: _activePath.isEmpty ? null : _activePath);
+    await controller.check(
+      subPath: _activePath.isEmpty ? null : _activePath,
+      alignment: _alignment,
+    );
     if (!mounted || controller.diffPreview == null) return;
     await showSyncDiffSheet(context, controller);
   }
@@ -364,6 +375,7 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
     await controller.run(
       direction: direction,
       subPath: _activePath.isEmpty ? null : _activePath,
+      alignment: _alignment,
     );
     if (!mounted || !controller.hasConflictReview) return;
     await showConflictReviewDialog(
@@ -418,11 +430,13 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
                   : widget.store.config.pairsForDevice(_deviceId!),
               selectedPair: _pairName,
               autoLocate: _autoLocate,
+              alignment: _alignment,
               busy: busy,
               running: controller?.status == SyncDashboardStatus.applying,
               canRun: canRun,
               onSelectDevice: _selectDevice,
               onSelectPair: _selectPair,
+              onSelectAlignment: _setAlignment,
               onToggleAutoLocate: _toggleAutoLocate,
               onRefreshBoth: _refreshBoth,
               onCheck: _check,
@@ -527,11 +541,13 @@ class _Toolbar extends StatelessWidget {
     required this.pairs,
     required this.selectedPair,
     required this.autoLocate,
+    required this.alignment,
     required this.busy,
     required this.running,
     required this.canRun,
     required this.onSelectDevice,
     required this.onSelectPair,
+    required this.onSelectAlignment,
     required this.onToggleAutoLocate,
     required this.onRefreshBoth,
     required this.onCheck,
@@ -547,11 +563,13 @@ class _Toolbar extends StatelessWidget {
   final List<SyncPairEntry> pairs;
   final String? selectedPair;
   final bool autoLocate;
+  final SyncAlignment alignment;
   final bool busy;
   final bool running;
   final bool canRun;
   final ValueChanged<String> onSelectDevice;
   final ValueChanged<String> onSelectPair;
+  final ValueChanged<SyncAlignment> onSelectAlignment;
   final VoidCallback onToggleAutoLocate;
   final VoidCallback onRefreshBoth;
   final VoidCallback onCheck;
@@ -672,18 +690,22 @@ class _Toolbar extends StatelessWidget {
       const SizedBox(width: 8),
       _ToolbarButton(
         key: const ValueKey<String>('sync.pull'),
-        tooltip: 'Copy the selected node from the peer to this machine',
+        tooltip: alignment == SyncAlignment.regular
+            ? 'Copy the selected node from the peer to this machine'
+            : 'Not available while aligning to one side',
         icon: HugeIcons.strokeRoundedArrowLeft01,
         label: 'Pull',
-        onPress: canRun ? onPull : null,
+        onPress: canRun && alignment == SyncAlignment.regular ? onPull : null,
       ),
       const SizedBox(width: 8),
       _ToolbarButton(
         key: const ValueKey<String>('sync.push'),
-        tooltip: 'Copy the selected node from this machine to the peer',
+        tooltip: alignment == SyncAlignment.regular
+            ? 'Copy the selected node from this machine to the peer'
+            : 'Not available while aligning to one side',
         icon: HugeIcons.strokeRoundedArrowRight01,
         label: 'Push',
-        onPress: canRun ? onPush : null,
+        onPress: canRun && alignment == SyncAlignment.regular ? onPush : null,
       ),
       const SizedBox(width: 8),
       AppButton(
@@ -744,18 +766,46 @@ class _Toolbar extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: actions,
+          Row(
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minWidth: constraints.maxWidth,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: actions,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 168,
+                child: FSelect<SyncAlignment>(
+                  key: const ValueKey<String>('sync.alignment'),
+                  control: FSelectControl<SyncAlignment>.lifted(
+                    value: alignment,
+                    onChange: (value) {
+                      if (value != null) onSelectAlignment(value);
+                    },
+                  ),
+                  items: {
+                    for (final option in SyncAlignment.values)
+                      option.label: option,
+                  },
+                  hint: 'Alignment',
+                  enabled: !busy,
+                  size: FTextFieldSizeVariant.sm,
+                ),
+              ),
+            ],
           ),
         ],
       ),
