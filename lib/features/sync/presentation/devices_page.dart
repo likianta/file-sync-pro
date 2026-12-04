@@ -464,7 +464,8 @@ class _DeviceCardState extends State<_DeviceCard> {
   Widget build(BuildContext context) {
     final theme = FTheme.of(context);
     final device = _device;
-    final pairs = widget.store.config.pairsForDevice(device.id);
+    final pairs = [...widget.store.config.pairsForDevice(device.id)]
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final history = [
       for (final address in device.addresses)
         if (address != '${device.resolvedHost}:${device.port}') address,
@@ -519,6 +520,7 @@ class _DeviceCardState extends State<_DeviceCard> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
+                const SizedBox(width: 40),
                 Expanded(
                   child: FTextField(
                     key: ValueKey<String>('devices.address.${device.id}'),
@@ -781,9 +783,12 @@ class _PairRow extends StatelessWidget {
     final theme = FTheme.of(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(9, 2, 2, 2),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: theme.colors.muted.withValues(alpha: 0.55),
-        borderRadius: theme.style.borderRadius.xs,
+        // Match the Add pair button, which uses the button size's radius.
+        shape: RoundedSuperellipseBorder(
+          borderRadius: theme.style.borderRadius.md,
+        ),
       ),
       child: Row(
         children: [

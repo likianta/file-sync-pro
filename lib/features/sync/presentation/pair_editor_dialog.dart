@@ -596,7 +596,6 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                         enabled: _selectedRoot.isNotEmpty,
                         size: appFieldSize,
                         label: const Text('Subfolder (optional)'),
-                        hint: '收集',
                         onSubmit: (_) {
                           _normalizeSubfolder();
                           _checkSubfolder();
