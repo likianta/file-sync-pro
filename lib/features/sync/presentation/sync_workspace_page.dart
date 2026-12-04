@@ -629,7 +629,7 @@ class _Toolbar extends StatelessWidget {
 
     final pairSelect = SizedBox(
       width: 190,
-      child: FSelect<String>(
+      child: AppSelect<String>(
         key: const ValueKey<String>('sync.pair.select'),
         control: FSelectControl<String>.lifted(
           value: selectedPair,
@@ -641,13 +641,12 @@ class _Toolbar extends StatelessWidget {
         label: const Text('Sync pair'),
         hint: pairs.isEmpty ? 'No pairs' : 'Select a pair',
         enabled: pairs.isNotEmpty,
-        size: FTextFieldSizeVariant.sm,
       ),
     );
 
     final peerSelect = SizedBox(
       width: 220,
-      child: FSelect<String>(
+      child: AppSelect<String>(
         key: const ValueKey<String>('sync.device.select'),
         control: FSelectControl<String>.lifted(
           value: devices.any((device) => device.id == selectedDeviceId)
@@ -661,7 +660,6 @@ class _Toolbar extends StatelessWidget {
         label: const Text('Peer device'),
         hint: devices.isEmpty ? 'No devices' : 'Select a device',
         enabled: devices.isNotEmpty,
-        size: FTextFieldSizeVariant.sm,
       ),
     );
 
@@ -685,6 +683,9 @@ class _Toolbar extends StatelessWidget {
         tooltip: 'Compare both sides and preview the pending changes',
         icon: HugeIcons.strokeRoundedCheckmarkBadge01,
         label: 'Check',
+        foreground: alignment == SyncAlignment.regular
+            ? null
+            : theme.colors.error,
         onPress: busy ? null : onCheck,
       ),
       const SizedBox(width: 8),
@@ -711,6 +712,10 @@ class _Toolbar extends StatelessWidget {
       AppButton(
         key: const ValueKey<String>('sync.run'),
         onPress: canRun ? onSync : null,
+        // A one-side alignment is destructive, so the action turns solid red.
+        style: alignment == SyncAlignment.regular
+            ? null
+            : appDangerButtonStyle(context),
         prefix: AppIcon(
           HugeIcons.strokeRoundedReload,
           size: 14,
@@ -788,7 +793,7 @@ class _Toolbar extends StatelessWidget {
               const SizedBox(width: 12),
               SizedBox(
                 width: 168,
-                child: FSelect<SyncAlignment>(
+                child: AppSelect<SyncAlignment>(
                   key: const ValueKey<String>('sync.alignment'),
                   control: FSelectControl<SyncAlignment>.lifted(
                     value: alignment,
@@ -802,7 +807,9 @@ class _Toolbar extends StatelessWidget {
                   },
                   hint: 'Alignment',
                   enabled: !busy,
-                  size: FTextFieldSizeVariant.sm,
+                  foreground: alignment == SyncAlignment.regular
+                      ? null
+                      : theme.colors.error,
                 ),
               ),
             ],
@@ -820,6 +827,7 @@ class _ToolbarButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPress,
+    this.foreground,
   });
 
   final String tooltip;
@@ -827,14 +835,17 @@ class _ToolbarButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPress;
 
+  /// Optional text and icon color, used to flag a destructive mode.
+  final Color? foreground;
+
   @override
   Widget build(BuildContext context) {
     return AppButton(
       onPress: onPress,
       variant: FButtonVariant.outline,
       tooltip: tooltip,
-      prefix: AppIcon(icon, size: 14),
-      child: Text(label),
+      prefix: AppIcon(icon, size: 14, color: foreground),
+      child: Text(label, style: TextStyle(color: foreground)),
     );
   }
 }

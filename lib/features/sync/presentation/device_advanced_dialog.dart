@@ -153,7 +153,7 @@ class _DeviceAdvancedDialogState extends State<_DeviceAdvancedDialog> {
               ),
             ),
             const SizedBox(height: 18),
-            FSelect<SyncDeviceType>(
+            AppSelect<SyncDeviceType>(
               key: const ValueKey<String>('devices.advanced.type'),
               control: FSelectControl<SyncDeviceType>.lifted(
                 value: _type,
@@ -166,7 +166,6 @@ class _DeviceAdvancedDialogState extends State<_DeviceAdvancedDialog> {
                 for (final type in SyncDeviceType.values) type.label: type,
               },
               label: const Text('Device type (fallback)'),
-              size: appFieldSize,
             ),
             const SizedBox(height: 14),
             FTextField(

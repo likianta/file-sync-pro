@@ -670,7 +670,7 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                         children: [
                           SizedBox(
                             width: 190,
-                            child: FSelect<IgnoresSource>(
+                            child: AppSelect<IgnoresSource>(
                               key: const ValueKey<String>(
                                 'sync.pair.ignores.source',
                               ),
@@ -690,7 +690,6 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                               },
                               hint: 'Source',
                               enabled: !_loadingIgnores && !_saving,
-                              size: appFieldSize,
                             ),
                           ),
                           AppButton(

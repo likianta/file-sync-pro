@@ -91,6 +91,7 @@ class AppButton extends StatelessWidget {
     this.mainAxisSize = MainAxisSize.max,
     this.mainAxisAlignment = MainAxisAlignment.center,
     this.tooltip,
+    this.style,
   });
 
   final VoidCallback? onPress;
@@ -102,13 +103,16 @@ class AppButton extends StatelessWidget {
   final MainAxisAlignment mainAxisAlignment;
   final String? tooltip;
 
+  /// Extra style applied after the app metrics, e.g. a solid danger fill.
+  final FButtonStyleDelta? style;
+
   @override
   Widget build(BuildContext context) {
     final button = FButton(
       onPress: onPress,
       variant: variant,
       size: FButtonSizeVariant.md,
-      style: appButtonStyle,
+      style: style == null ? appButtonStyle : _AppButtonStyle(style!),
       prefix: prefix,
       suffix: suffix,
       mainAxisSize: mainAxisSize,
@@ -118,6 +122,40 @@ class AppButton extends StatelessWidget {
     if (tooltip == null) return button;
     return FTooltip(tipBuilder: (context, _) => Text(tooltip!), child: button);
   }
+}
+
+/// Applies [extra] on top of the shared [appButtonStyle] metrics.
+final class _AppButtonStyle implements FButtonStyleDelta {
+  const _AppButtonStyle(this.extra);
+
+  final FButtonStyleDelta extra;
+
+  @override
+  FButtonStyle call(FButtonStyle value) => extra(appButtonStyle(value));
+}
+
+/// A solid red button used for destructive confirmations.
+FButtonStyleDelta appDangerButtonStyle(BuildContext context) {
+  final theme = FTheme.of(context);
+  final colors = theme.colors;
+  final radius = theme.style.borderRadius.md;
+
+  Decoration decoration(Color color) => ShapeDecoration(
+    shape: RoundedSuperellipseBorder(borderRadius: radius),
+    color: color,
+  );
+
+  return FButtonStyleDelta.delta(
+    decoration: FVariants(
+      decoration(colors.error),
+      variants: {
+        [FTappableVariant.hovered, FTappableVariant.pressed]: decoration(
+          colors.hover(colors.error),
+        ),
+        [FTappableVariant.disabled]: decoration(colors.disable(colors.error)),
+      },
+    ),
+  );
 }
 
 /// A 32x32 icon-only [FButton] using the app-wide metrics.
@@ -431,4 +469,114 @@ class AppErrorBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A select whose trigger reflects hover and press like the toolbar buttons.
+///
+/// Forui's default trigger only reacts to focus, so the background feedback is
+/// added here for every select in the app.
+class AppSelect<T> extends StatefulWidget {
+  const AppSelect({
+    super.key,
+    required this.items,
+    required this.control,
+    this.label,
+    this.description,
+    this.hint,
+    this.enabled = true,
+    this.size = appFieldSize,
+    this.foreground,
+  });
+
+  final Map<String, T> items;
+  final FSelectControl<T> control;
+  final Widget? label;
+  final Widget? description;
+  final String? hint;
+  final bool enabled;
+  final FTextFieldSizeVariant size;
+
+  /// Optional color for the selected value, e.g. a destructive mode.
+  final Color? foreground;
+
+  @override
+  State<AppSelect<T>> createState() => _AppSelectState<T>();
+}
+
+class _AppSelectState<T> extends State<AppSelect<T>> {
+  bool _open = false;
+
+  late final FPopoverControl _popoverControl = FPopoverControl.managed(
+    onChange: (open) {
+      if (open == _open || !mounted) return;
+      setState(() => _open = open);
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return FSelect<T>(
+      items: widget.items,
+      control: widget.control,
+      label: widget.label,
+      description: widget.description,
+      hint: widget.hint,
+      enabled: widget.enabled,
+      size: widget.size,
+      popoverControl: _popoverControl,
+      style: appSelectStyle(
+        context,
+        foreground: widget.foreground,
+        open: _open,
+      ),
+    );
+  }
+}
+
+/// Trigger style for [AppSelect].
+///
+/// [open] keeps the pressed fill while the menu is shown, since the trigger
+/// itself no longer reports a pressed state once the pointer is released.
+FSelectStyle appSelectStyle(
+  BuildContext context, {
+  Color? foreground,
+  bool open = false,
+}) {
+  final theme = FTheme.of(context);
+  final colors = theme.colors;
+  final press = colors.hover(colors.secondary);
+  final fill =
+      FVariants<FTextFieldVariantConstraint, FTextFieldVariant, Color?, Delta>(
+        open ? press : colors.card,
+        variants: {
+          [FTextFieldVariant.disabled]: colors.disable(colors.card),
+          [FTextFieldVariant.hovered]: open ? press : colors.secondary,
+          [FTextFieldVariant.pressed]: press,
+          [FTextFieldVariant.focused]: press,
+        },
+      );
+
+  final sizes = theme.selectStyle.fieldStyles;
+  FTextFieldStyle transform(FTextFieldStyle field) {
+    final next = field.copyWith(color: fill);
+    if (foreground == null) return next;
+    return next.copyWith(
+      contentTextStyle: next.contentTextStyle.apply([
+        FVariantOperation.all(TextStyleDelta.delta(color: foreground)),
+      ]),
+    );
+  }
+
+  return theme.selectStyle.copyWith(
+    fieldStyles:
+        FVariants<
+          FTextFieldSizeVariantConstraint,
+          FTextFieldSizeVariant,
+          FTextFieldStyle,
+          FTextFieldStyleDelta
+        >.raw(transform(sizes.base), {
+          for (final entry in sizes.variants.entries)
+            entry.key: transform(entry.value),
+        }),
+  );
 }

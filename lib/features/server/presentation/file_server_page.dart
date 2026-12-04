@@ -227,7 +227,7 @@ class _FileServerPageState extends State<FileServerPage> {
             children: [
               Expanded(
                 flex: 3,
-                child: FSelect<String>(
+                child: AppSelect<String>(
                   control: FSelectControl<String>.lifted(
                     value: selected,
                     onChange: (value) {
@@ -243,7 +243,6 @@ class _FileServerPageState extends State<FileServerPage> {
                   description: const Text(
                     'Shown for reference; binding uses 0.0.0.0.',
                   ),
-                  size: appFieldSize,
                 ),
               ),
               const SizedBox(width: 12),
