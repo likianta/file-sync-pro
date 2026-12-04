@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../transport/http_transport.dart';
 import '../application/sync_client_config.dart';

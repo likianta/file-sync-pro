@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A surface panel with the app's border and radius.
 class AppCard extends StatelessWidget {

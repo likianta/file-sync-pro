@@ -5,7 +5,7 @@ import 'package:file_sync_pro/app/theme.dart';
 import 'package:file_sync_pro/features/sync/application/sync_config_store.dart';
 import 'package:file_sync_pro/features/sync/presentation/devices_page.dart';
 import 'package:file_sync_pro/features/sync/presentation/sync_workspace_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 

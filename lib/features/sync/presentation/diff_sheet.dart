@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../domain/sync_plan.dart';
 import 'sync_dashboard_controller.dart';
