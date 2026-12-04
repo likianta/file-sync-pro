@@ -170,9 +170,59 @@ final class SyncEngine {
   }
 
   /// Reads both `.file_sync_shot.json` files. No folder is scanned here.
+  ///
+  /// When only one side has a `base`, the pair has no common baseline yet, so
+  /// both bases are cleared before planning (see [_resetBases]).
   Future<({SnapshotLoadResult a, SnapshotLoadResult b})> loadSnapshots() async {
     final results = await Future.wait([a.loadSnapshot(), b.loadSnapshot()]);
-    return (a: results[0], b: results[1]);
+    final left = results[0];
+    final right = results[1];
+    final aSnapshot = left.snapshot;
+    final bSnapshot = right.snapshot;
+    if (aSnapshot == null ||
+        bSnapshot == null ||
+        aSnapshot.base.isEmpty == bSnapshot.base.isEmpty) {
+      return (a: left, b: right);
+    }
+    final reset = await _resetBases(aSnapshot, bSnapshot);
+    return (
+      a: SnapshotLoadResult(
+        snapshot: reset.a,
+        legacy: left.legacy,
+        backupPath: left.backupPath,
+        baseReset: true,
+      ),
+      b: SnapshotLoadResult(
+        snapshot: reset.b,
+        legacy: right.legacy,
+        backupPath: right.backupPath,
+        baseReset: true,
+      ),
+    );
+  }
+
+  /// Clears both bases when only one side has one.
+  ///
+  /// `base` is written by the first successful sync. A side that still has an
+  /// empty base has never synced this pair, so the other side's leftover base
+  /// would make every file on the empty side look deleted. Dropping both lets
+  /// the first run plan creations and conflicts only.
+  Future<({SideSnapshot a, SideSnapshot b})> _resetBases(
+    SideSnapshot aSnapshot,
+    SideSnapshot bSnapshot,
+  ) async {
+    final aReset = SideSnapshot(
+      base: SnapshotState.empty(),
+      current: aSnapshot.current,
+      ignores: aSnapshot.ignores,
+    );
+    final bReset = SideSnapshot(
+      base: SnapshotState.empty(),
+      current: bSnapshot.current,
+      ignores: bSnapshot.ignores,
+    );
+    await Future.wait([a.saveSnapshot(aReset), b.saveSnapshot(bReset)]);
+    return (a: aReset, b: bReset);
   }
 
   /// Scans only one side, either the whole root or one folder subtree.
@@ -231,12 +281,19 @@ final class SyncEngine {
         remote = snapshot;
       }),
     ]);
-    final remoteCount = remote!.current.entries.values.fold<int>(
+    final aSnapshot = local!;
+    final bSnapshot = remote!;
+    final remoteCount = bSnapshot.current.entries.values.fold<int>(
       0,
       (sum, folder) => sum + folder.files.length,
     );
     onProgress?.call(ScanPhase.remote, remoteCount, remoteCount);
-    return (a: local!, b: remote!);
+    // A fresh scan on one side leaves its base empty while the other side may
+    // still hold an old base, so normalize the pair before planning.
+    if (aSnapshot.base.isEmpty == bSnapshot.base.isEmpty) {
+      return (a: aSnapshot, b: bSnapshot);
+    }
+    return _resetBases(aSnapshot, bSnapshot);
   }
 
   /// Plans from snapshots only. Nothing is read from the filesystem here.

@@ -175,15 +175,19 @@ final class FileServer {
     FileServerMount mount,
     String relPath,
   ) async {
-    await _resolve(mount, relPath, rejectLinks: true);
+    final absPath = await _resolve(mount, relPath, rejectLinks: true);
     final mode = request.uri.queryParameters['mode'] ?? 'refresh';
+    final scope = normalizeScope(request.uri.queryParameters['scope']);
+    // `path` is the pair root, which may be a subfolder of the mount, and
+    // `scope` is the subtree to rescan inside it. Rooting the snapshot at the
+    // pair root keeps its folder keys and `.file_sync_shot.json` pair-relative.
     final manager = LocalSnapshotManager(
-      root: mount.root,
-      store: SnapshotStore(LocalFileStore(mount.root)),
+      root: absPath,
+      store: SnapshotStore(LocalFileStore(absPath)),
     );
     try {
       final snapshot = await manager.scan(
-        subPath: relPath.isEmpty ? null : relPath,
+        subPath: scope.isEmpty ? null : scope,
         createIfMissing: mode == 'init',
       );
       return await _sendJson(request, snapshot.toJson());

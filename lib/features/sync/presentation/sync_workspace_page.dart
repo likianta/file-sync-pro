@@ -696,20 +696,32 @@ class _Toolbar extends StatelessWidget {
         ),
         child: const Text('Sync'),
       ),
-      const SizedBox(width: 6),
-      _ToolbarIconButton(
+      const SizedBox(width: 8),
+      AppButton(
         key: const ValueKey<String>('sync.autoLocate'),
-        tooltip: autoLocate ? 'Auto locate is on' : 'Auto locate is off',
-        icon: HugeIcons.strokeRoundedLink01,
-        selected: autoLocate,
         onPress: onToggleAutoLocate,
+        variant: autoLocate ? FButtonVariant.primary : FButtonVariant.outline,
+        tooltip: autoLocate ? 'Auto locate is on' : 'Auto locate is off',
+        prefix: AppIcon(
+          HugeIcons.strokeRoundedLink01,
+          size: 14,
+          color: autoLocate ? Colors.white : theme.colors.mutedForeground,
+        ),
+        child: Text(
+          'Auto locate',
+          style: TextStyle(
+            color: autoLocate ? Colors.white : theme.colors.foreground,
+          ),
+        ),
       ),
-      const SizedBox(width: 2),
-      _ToolbarIconButton(
+      const SizedBox(width: 8),
+      AppButton(
         key: const ValueKey<String>('sync.refreshBoth'),
-        tooltip: 'Refresh the selected folder on both sides',
-        icon: HugeIcons.strokeRoundedRefresh,
         onPress: canRun ? onRefreshBoth : null,
+        variant: FButtonVariant.outline,
+        tooltip: 'Refresh the selected folder on both sides',
+        prefix: AppIcon(HugeIcons.strokeRoundedRefresh, size: 14),
+        child: const Text('Refresh'),
       ),
     ];
 
@@ -719,52 +731,33 @@ class _Toolbar extends StatelessWidget {
         color: theme.colors.background,
         border: Border(bottom: BorderSide(color: theme.colors.border)),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 1060;
-          if (wide) {
-            return Row(
-              children: [
-                Expanded(child: machine),
-                const SizedBox(width: 12),
-                pairSelect,
-                const SizedBox(width: 8),
-                peerSelect,
-                const SizedBox(width: 14),
-                ...actions,
-              ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(child: machine),
-                  const SizedBox(width: 12),
-                  pairSelect,
-                  const SizedBox(width: 8),
-                  peerSelect,
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Flexible(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: actions,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              Expanded(child: machine),
+              const SizedBox(width: 12),
+              pairSelect,
+              const SizedBox(width: 8),
+              peerSelect,
             ],
-          );
-        },
+          ),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: actions,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -792,34 +785,6 @@ class _ToolbarButton extends StatelessWidget {
       tooltip: tooltip,
       prefix: AppIcon(icon, size: 14),
       child: Text(label),
-    );
-  }
-}
-
-class _ToolbarIconButton extends StatelessWidget {
-  const _ToolbarIconButton({
-    super.key,
-    required this.tooltip,
-    required this.icon,
-    required this.onPress,
-    this.selected = false,
-  });
-
-  final String tooltip;
-  final List<List<dynamic>> icon;
-  final VoidCallback? onPress;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = FTheme.of(context);
-    return AppIconButton(
-      onPress: onPress,
-      variant: selected ? FButtonVariant.secondary : FButtonVariant.outline,
-      tooltip: tooltip,
-      icon: icon,
-      selected: selected,
-      color: selected ? theme.colors.primary : theme.colors.mutedForeground,
     );
   }
 }

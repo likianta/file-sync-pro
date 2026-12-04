@@ -90,18 +90,33 @@ final class LocalSyncSource implements SyncSource {
 }
 
 final class RemoteSyncSource implements SyncSource {
-  RemoteSyncSource({
+  factory RemoteSyncSource({
     required String baseUrl,
     String token = '',
     Duration timeout = const Duration(minutes: 5),
     String? snapshotBackupDir,
     String snapshotLabel = 'remote',
-  }) : _transport = HttpTransport(
-         baseUrl: baseUrl,
-         token: token,
-         timeout: timeout,
-       ) {
-    _store = HttpFileStore(_transport);
+  }) {
+    final base = RemoteBase.parse(baseUrl);
+    return RemoteSyncSource._(
+      transport: HttpTransport(
+        baseUrl: base.mountUrl,
+        token: token,
+        timeout: timeout,
+      ),
+      basePath: base.subPath,
+      snapshotBackupDir: snapshotBackupDir,
+      snapshotLabel: snapshotLabel,
+    );
+  }
+
+  RemoteSyncSource._({
+    required this._transport,
+    required String basePath,
+    required String? snapshotBackupDir,
+    required String snapshotLabel,
+  }) : _basePath = basePath {
+    _store = HttpFileStore(_transport, basePath: basePath);
     _snapshotStore = SnapshotStore(
       _store,
       backupDir: snapshotBackupDir,
@@ -110,11 +125,12 @@ final class RemoteSyncSource implements SyncSource {
   }
 
   final HttpTransport _transport;
+  final String _basePath;
   late final HttpFileStore _store;
   late final SnapshotStore _snapshotStore;
 
   @override
-  String get id => _transport.baseUrl;
+  String get id => _store.root;
 
   @override
   FileStore get store => _store;
@@ -132,10 +148,13 @@ final class RemoteSyncSource implements SyncSource {
   }) async {
     final scope = normalizeScope(subPath);
     onProgress?.call(0, null);
+    // `path` is the pair root and `scope` is the folder inside it, so the
+    // server keeps the snapshot at the pair root while scanning one subtree.
     final json = await _transport.postJson(
       ServerRoute.snapshot,
       query: {
-        if (scope.isNotEmpty) 'path': scope,
+        if (_basePath.isNotEmpty) 'path': _basePath,
+        if (scope.isNotEmpty) 'scope': scope,
         'mode': createIfMissing ? 'init' : 'refresh',
       },
     );

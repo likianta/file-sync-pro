@@ -128,7 +128,10 @@ final class PairIgnoresStore {
     if (remoteUrl.isNotEmpty) {
       final transport = _transport();
       try {
-        final remoteStore = HttpFileStore(transport);
+        final remoteStore = HttpFileStore(
+          transport,
+          basePath: _remoteBase.subPath,
+        );
         String? remoteGitignore;
         try {
           remoteGitignore = await _readText(remoteStore, gitignoreFile);
@@ -218,7 +221,7 @@ final class PairIgnoresStore {
     if (remoteUrl.isEmpty) return;
     final transport = _transport();
     try {
-      final store = HttpFileStore(transport);
+      final store = HttpFileStore(transport, basePath: _remoteBase.subPath);
       await _saveSide(
         store: store,
         snapshot: SnapshotStore(
@@ -236,8 +239,14 @@ final class PairIgnoresStore {
     }
   }
 
+  RemoteBase get _remoteBase => RemoteBase.parse(remoteUrl);
+
   HttpTransport _transport() {
-    return HttpTransport(baseUrl: remoteUrl, token: token, timeout: timeout);
+    return HttpTransport(
+      baseUrl: _remoteBase.mountUrl,
+      token: token,
+      timeout: timeout,
+    );
   }
 
   static Future<void> _saveSide({

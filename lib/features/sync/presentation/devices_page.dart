@@ -640,19 +640,20 @@ class _DeviceCardState extends State<_DeviceCard> {
                 ),
             Row(
               children: [
-                AppButton(
-                  key: ValueKey<String>('devices.pair.add.${device.id}'),
-                  onPress: _addPair,
-                  variant: FButtonVariant.ghost,
-                  mainAxisSize: MainAxisSize.min,
-                  prefix: AppIcon(
-                    HugeIcons.strokeRoundedAdd01,
-                    size: 14,
-                    color: theme.colors.primary,
+                Expanded(
+                  child: AppButton(
+                    key: ValueKey<String>('devices.pair.add.${device.id}'),
+                    onPress: _addPair,
+                    variant: FButtonVariant.secondary,
+                    prefix: AppIcon(
+                      HugeIcons.strokeRoundedAdd01,
+                      size: 14,
+                      color: theme.colors.foreground,
+                    ),
+                    child: const Text('Add pair'),
                   ),
-                  child: const Text('Add pair'),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 _buildDragHandle(context, theme),
               ],
             ),

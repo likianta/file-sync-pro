@@ -134,6 +134,37 @@ void main() {
     expect(next.plan.isEmpty, isTrue);
   });
 
+  test('clears a stale one-sided base before planning', () async {
+    await _file(alice, 'a.txt').writeAsString('a\n');
+    await _file(alice, 'b.txt').writeAsString('b\n');
+
+    // Alice keeps a base from an older session while Bob never synced.
+    await withEngine((engine) async {
+      final scanned = await engine.scanSide(left: true, createIfMissing: true);
+      await engine.a.saveSnapshot(
+        SideSnapshot(
+          base: scanned.current,
+          current: scanned.current,
+          ignores: scanned.ignores,
+        ),
+      );
+      await engine.scanSide(left: false, createIfMissing: true);
+    });
+
+    final preview = await withEngine(planNow);
+    expect(preview.plan.actions.where((action) => action.isDelete), isEmpty);
+    expect(
+      preview.plan.actions
+          .where((action) => action.kind == SyncActionKind.createRight)
+          .length,
+      2,
+    );
+
+    final loaded = await withEngine((engine) => engine.loadSnapshots());
+    expect(loaded.a.snapshot!.base.isEmpty, isTrue);
+    expect(loaded.b.snapshot!.base.isEmpty, isTrue);
+  });
+
   test('sync never scans: edits stay invisible until refreshed', () async {
     await _file(alice, 'doc.txt').writeAsString('v1\n');
     await withEngine((engine) async {

@@ -683,6 +683,11 @@ final class SyncDashboardController extends ChangeNotifier {
   }
 
   void _logSnapshotResult(String side, SnapshotLoadResult result) {
+    if (result.baseReset) {
+      _appendLog(
+        'Dropped the stale $side baseline: the pair has no common base yet.',
+      );
+    }
     if (result.legacy) {
       final backup = result.backupPath;
       _appendLog(
