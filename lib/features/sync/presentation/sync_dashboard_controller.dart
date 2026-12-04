@@ -425,7 +425,7 @@ final class SyncDashboardController extends ChangeNotifier {
   /// Builds a diff from the current snapshots without scanning.
   Future<void> check({
     String? subPath,
-    SyncAlignment alignment = SyncAlignment.regular,
+    SyncAlignment alignment = SyncAlignment.base,
   }) async {
     if (busy) return;
     if (_needsInitialScan ||
@@ -479,7 +479,7 @@ final class SyncDashboardController extends ChangeNotifier {
   Future<void> run({
     required SyncDirection direction,
     String? subPath,
-    SyncAlignment alignment = SyncAlignment.regular,
+    SyncAlignment alignment = SyncAlignment.base,
   }) async {
     if (busy) return;
     if (_needsInitialScan ||

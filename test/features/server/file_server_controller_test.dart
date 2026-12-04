@@ -81,4 +81,41 @@ void main() {
       controller.dispose();
     }
   });
+
+  group('rankLocalIpv4Addresses', () {
+    test('puts the Wi-Fi LAN address first on Windows', () {
+      final addresses = rankLocalIpv4Addresses([
+        (name: 'Loopback Pseudo-Interface 1', address: '127.0.0.1'),
+        (name: 'Bluetooth Network Connection', address: '169.254.196.23'),
+        (name: 'Ethernet 2', address: '169.254.17.245'),
+        (name: 'Wi-Fi', address: '172.20.128.100'),
+        (name: 'Ethernet 4', address: '192.168.56.1'),
+        (name: 'vEthernet (WSL (Hyper-V firewall))', address: '192.168.0.1'),
+        (name: 'vgate0', address: '172.30.247.208'),
+      ]);
+
+      expect(addresses.first, '172.20.128.100');
+      expect(addresses, isNot(contains('127.0.0.1')));
+      expect(addresses, isNot(contains('169.254.196.23')));
+      expect(addresses, hasLength(4));
+    });
+
+    test('puts wlan0 first on Android', () {
+      final addresses = rankLocalIpv4Addresses([
+        (name: 'wlan0', address: '172.20.128.106'),
+        (name: 'rmnet_data0', address: '10.120.33.4'),
+        (name: 'p2p0', address: '192.168.49.1'),
+        (name: 'dummy0', address: '192.168.99.1'),
+      ]);
+
+      expect(addresses.first, '172.20.128.106');
+    });
+
+    test('ignores loopback and link-local addresses', () {
+      expect(
+        rankLocalIpv4Addresses([(name: 'lo', address: '127.0.0.1')]),
+        isEmpty,
+      );
+    });
+  });
 }

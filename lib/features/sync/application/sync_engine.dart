@@ -259,7 +259,7 @@ final class SyncEngine {
     SideSnapshot aSnapshot,
     SideSnapshot bSnapshot, {
     String? subPath,
-    SyncAlignment alignment = SyncAlignment.regular,
+    SyncAlignment alignment = SyncAlignment.base,
   }) {
     final aManifest = aSnapshot.current.toManifest(root: a.id);
     final bManifest = bSnapshot.current.toManifest(root: b.id);

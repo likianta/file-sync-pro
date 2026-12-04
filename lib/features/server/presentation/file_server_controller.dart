@@ -67,18 +67,15 @@ final class FileServerController extends ChangeNotifier {
         type: InternetAddressType.IPv4,
         includeLoopback: true,
       );
-      final addresses = <String>[
+      _addresses = rankLocalIpv4Addresses([
         for (final interface in interfaces)
-          for (final address in interface.addresses) address.address,
-      ];
-      _addresses = addresses.toSet().toList(growable: false);
+          for (final address in interface.addresses)
+            (name: interface.name, address: address.address),
+      ]);
       if (_addresses.isEmpty) {
         _selectedIp = null;
       } else if (_selectedIp == null || !_addresses.contains(_selectedIp)) {
-        _selectedIp = _addresses.firstWhere(
-          (address) => address != '127.0.0.1',
-          orElse: () => _addresses.first,
-        );
+        _selectedIp = _addresses.first;
       }
     } catch (_) {
       _addresses = const [];
@@ -241,4 +238,73 @@ final class FileServerController extends ChangeNotifier {
     server?.close(force: true);
     super.dispose();
   }
+}
+
+/// Sorts local IPv4 addresses so the LAN address used for file sharing comes
+/// first.
+///
+/// Loopback and link-local (169.254/16) entries are dropped. Private LAN
+/// ranges outrank public ones, adapters with LAN-ish names (Wi-Fi, wlan0,
+/// Ethernet) outrank unnamed ones, and known virtual adapters (Hyper-V,
+/// VirtualBox, Docker, VPN tunnels) sink to the bottom.
+List<String> rankLocalIpv4Addresses(
+  Iterable<({String name, String address})> candidates,
+) {
+  const lanHints = ['wi-fi', 'wifi', 'wlan', 'ethernet', 'eth', 'en0'];
+  const virtualHints = [
+    'vethernet',
+    'virtualbox',
+    'vbox',
+    'vmware',
+    'hyper-v',
+    'docker',
+    'wsl',
+    'tun',
+    'tap',
+    'vpn',
+    'clash',
+    'mihomo',
+    'tailscale',
+    'zerotier',
+    'radmin',
+    'vgate',
+    'loopback',
+    'bluetooth',
+  ];
+
+  final scored = <({String address, int score})>[];
+  for (final candidate in candidates) {
+    final address = candidate.address;
+    if (address.startsWith('127.') || address.startsWith('169.254.')) {
+      continue;
+    }
+    final name = candidate.name.toLowerCase();
+    var score = 0;
+    if (_isPrivateIpv4(address)) score += 10;
+    if (lanHints.any(name.contains)) score += 30;
+    if (virtualHints.any(name.contains)) score -= 50;
+    // `.1` is usually a virtual switch or a gateway, not this machine's DHCP
+    // address.
+    if (address.endsWith('.1')) score -= 5;
+    scored.add((address: address, score: score));
+  }
+
+  scored.sort((a, b) {
+    final byScore = b.score.compareTo(a.score);
+    return byScore != 0 ? byScore : a.address.compareTo(b.address);
+  });
+
+  final seen = <String>{};
+  return [
+    for (final candidate in scored)
+      if (seen.add(candidate.address)) candidate.address,
+  ];
+}
+
+bool _isPrivateIpv4(String address) {
+  final parts = address.split('.').map(int.tryParse).toList(growable: false);
+  if (parts.length != 4 || parts.contains(null)) return false;
+  final a = parts[0]!;
+  final b = parts[1]!;
+  return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168);
 }
