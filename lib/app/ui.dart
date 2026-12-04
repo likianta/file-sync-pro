@@ -45,6 +45,12 @@ TextStyle appMonoStyle(
     color: color ?? FTheme.of(context).colors.mutedForeground,
     fontWeight: weight,
     height: height,
+    // Fira Code ligatures merge sequences such as `<=` into one glyph, which
+    // makes paths and log lines ambiguous.
+    fontFeatures: const [
+      FontFeature.disable('liga'),
+      FontFeature.disable('calt'),
+    ],
   );
 }
 
@@ -163,6 +169,10 @@ FTextFieldStyleDelta appMonoFieldStyle(
           fontFamilyFallback: AppFonts.codeFallback,
           fontSize: size,
           color: FTheme.of(context).colors.foreground,
+          fontFeatures: const [
+            FontFeature.disable('liga'),
+            FontFeature.disable('calt'),
+          ],
         ),
       ),
     ]),

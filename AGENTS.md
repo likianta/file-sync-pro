@@ -40,6 +40,7 @@ file-sync-pro
 2. 使用 `dart format` 格式化代码, 使用 `flutter analyze` 检查代码
 3. 代码中使用英文注释
 4. 使用 Dart MCP, Marionette MCP 来连接和控制运行中的 Flutter 应用
+5. 移动端调试用 `flutter run -d <adb 设备地址>` (例如 `flutter run -d 172.20.128.106:41689`), 不要用 `flutter build apk`
 
 **进阶要求**
 

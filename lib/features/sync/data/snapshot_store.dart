@@ -19,7 +19,6 @@ final class SnapshotLoadResult {
     this.snapshot,
     this.legacy = false,
     this.backupPath,
-    this.baseReset = false,
   });
 
   /// A usable snapshot. When an old hash algorithm was found, this is the
@@ -31,10 +30,6 @@ final class SnapshotLoadResult {
 
   /// Where the original file was copied before it was rewritten or removed.
   final String? backupPath;
-
-  /// True when a stale one-sided `base` was dropped so the pair can start from
-  /// an empty common baseline.
-  final bool baseReset;
 
   bool get isMissing => snapshot == null && !legacy;
 }

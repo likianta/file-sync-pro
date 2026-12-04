@@ -51,47 +51,59 @@ class _DiffSheetBody extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 10, 10),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppIcon(
-                HugeIcons.strokeRoundedCheckmarkBadge01,
-                size: 17,
-                color: theme.colors.primary,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Changes',
-                style: theme.typography.body.md.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  plan == null
-                      ? 'Run Check to compare both sides.'
-                      : '${scope ?? 'Whole tree'} · '
-                            '${plan.actions.length} actions · '
-                            '${plan.conflicts.length} conflicts',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.typography.body.sm.copyWith(
-                    color: theme.colors.mutedForeground,
+              Row(
+                children: [
+                  AppIcon(
+                    HugeIcons.strokeRoundedCheckmarkBadge01,
+                    size: 17,
+                    color: theme.colors.primary,
                   ),
-                ),
-              ),
-              if (controller.busy)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: FCircularProgress.loader(
-                    size: FCircularProgressSizeVariant.xs,
+                  const SizedBox(width: 8),
+                  Text(
+                    'Changes',
+                    style: theme.typography.body.md.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-              AppIconButton(
-                onPress: () => Navigator.of(context).pop(),
-                tooltip: 'Close',
-                icon: HugeIcons.strokeRoundedCancel01,
-                iconSize: 16,
+                  const Spacer(),
+                  if (controller.busy)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8),
+                      child: FCircularProgress.loader(
+                        size: FCircularProgressSizeVariant.xs,
+                      ),
+                    ),
+                  AppIconButton(
+                    onPress: () => Navigator.of(context).pop(),
+                    tooltip: 'Close',
+                    icon: HugeIcons.strokeRoundedCancel01,
+                    iconSize: 16,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 16,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    plan == null
+                        ? 'Run Check to compare both sides.'
+                        : '${scope ?? 'Whole tree'} · '
+                              '${plan.actions.length} actions · '
+                              '${plan.conflicts.length} conflicts',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.typography.body.sm.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
+                  ),
+                  if (plan != null) _DiffStats(plan: plan),
+                ],
               ),
             ],
           ),
@@ -128,14 +140,7 @@ final class _DiffItem {
   factory _DiffItem.fromAction(SyncAction action) {
     return _DiffItem(
       path: action.path,
-      kind: switch (action.kind) {
-        SyncActionKind.createLeft => _DiffItemKind.createLeft,
-        SyncActionKind.updateLeft => _DiffItemKind.updateLeft,
-        SyncActionKind.deleteLeft => _DiffItemKind.deleteLeft,
-        SyncActionKind.createRight => _DiffItemKind.createRight,
-        SyncActionKind.updateRight => _DiffItemKind.updateRight,
-        SyncActionKind.deleteRight => _DiffItemKind.deleteRight,
-      },
+      kind: _DiffItemKind.fromAction(action.kind),
       isDirectory: action.isDirectory,
     );
   }
@@ -180,18 +185,103 @@ final class _DiffItem {
 }
 
 enum _DiffItemKind {
-  createLeft('<+', Color(0xFF2EA121)),
-  updateLeft('<=', Color(0xFF0969DA)),
-  deleteLeft('<-', Color(0xFFD83931)),
-  createRight('+>', Color(0xFF2EA121)),
-  updateRight('=>', Color(0xFF0969DA)),
-  deleteRight('->', Color(0xFFD83931)),
-  conflict('!=', Color(0xFFD4A106));
+  createLeft(
+    'Create left',
+    HugeIcons.strokeRoundedArrowLeft01,
+    Color(0xFF2EA121),
+  ),
+  updateLeft(
+    'Update left',
+    HugeIcons.strokeRoundedArrowLeft01,
+    Color(0xFF0969DA),
+  ),
+  deleteLeft(
+    'Delete left',
+    HugeIcons.strokeRoundedArrowLeft01,
+    Color(0xFFD83931),
+  ),
+  createRight(
+    'Create right',
+    HugeIcons.strokeRoundedArrowRight01,
+    Color(0xFF2EA121),
+  ),
+  updateRight(
+    'Update right',
+    HugeIcons.strokeRoundedArrowRight01,
+    Color(0xFF0969DA),
+  ),
+  deleteRight(
+    'Delete right',
+    HugeIcons.strokeRoundedArrowRight01,
+    Color(0xFFD83931),
+  ),
+  conflict('Conflict', HugeIcons.strokeRoundedAlert02, Color(0xFFD4A106));
 
-  const _DiffItemKind(this.symbol, this.color);
+  const _DiffItemKind(this.label, this.icon, this.color);
 
-  final String symbol;
+  final String label;
+  final List<List<dynamic>> icon;
   final Color color;
+
+  /// Order used by the header statistics: left deletes first, right creates
+  /// last.
+  static const statsOrder = [
+    deleteLeft,
+    updateLeft,
+    createLeft,
+    deleteRight,
+    updateRight,
+    createRight,
+  ];
+
+  static _DiffItemKind fromAction(SyncActionKind kind) {
+    return switch (kind) {
+      SyncActionKind.createLeft => createLeft,
+      SyncActionKind.updateLeft => updateLeft,
+      SyncActionKind.deleteLeft => deleteLeft,
+      SyncActionKind.createRight => createRight,
+      SyncActionKind.updateRight => updateRight,
+      SyncActionKind.deleteRight => deleteRight,
+    };
+  }
+}
+
+/// Per-action counters shown next to the sheet summary.
+class _DiffStats extends StatelessWidget {
+  const _DiffStats({required this.plan});
+
+  final SyncPlan plan;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = {for (final kind in _DiffItemKind.statsOrder) kind: 0};
+    for (final action in plan.actions) {
+      final kind = _DiffItemKind.fromAction(action.kind);
+      counts[kind] = counts[kind]! + 1;
+    }
+    final style = FTheme.of(context).typography.body.sm;
+    return Wrap(
+      spacing: 12,
+      runSpacing: 4,
+      children: [
+        for (final entry in counts.entries)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(entry.key.icon, size: 14, color: entry.key.color),
+              const SizedBox(width: 4),
+              Text(
+                '${entry.value}',
+                style: style.copyWith(
+                  color: entry.key.color,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
 }
 
 class _DiffTable extends StatelessWidget {
@@ -257,9 +347,8 @@ class _DiffTableHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = FTheme.of(context);
-    final style = theme.typography.body.xs3.copyWith(
+    final style = theme.typography.body.sm.copyWith(
       fontWeight: FontWeight.w600,
-      letterSpacing: 0.6,
       color: theme.colors.mutedForeground,
     );
     return Container(
@@ -270,7 +359,9 @@ class _DiffTableHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Expanded(child: Text('Left', style: style)),
+          Expanded(
+            child: Text('Left', textAlign: TextAlign.right, style: style),
+          ),
           SizedBox(
             width: _DiffRow.actionWidth,
             child: Center(child: Text('Action', style: style)),
@@ -310,20 +401,13 @@ class _DiffRow extends StatelessWidget {
               text: item.showsLeft ? item.label : '',
               color: item.kind.color,
               strikethrough: isDelete && item.showsLeft,
+              textAlign: TextAlign.right,
             ),
           ),
           SizedBox(
             width: actionWidth,
             child: Center(
-              child: Text(
-                item.kind.symbol,
-                style: appMonoStyle(
-                  context,
-                  size: 12,
-                  color: item.kind.color,
-                  weight: FontWeight.w700,
-                ),
-              ),
+              child: AppIcon(item.kind.icon, size: 16, color: item.kind.color),
             ),
           ),
           Expanded(
@@ -348,11 +432,13 @@ class _PathCell extends StatelessWidget {
     required this.text,
     required this.color,
     required this.strikethrough,
+    this.textAlign = TextAlign.left,
   });
 
   final String text;
   final Color color;
   final bool strikethrough;
+  final TextAlign textAlign;
 
   @override
   Widget build(BuildContext context) {
@@ -360,6 +446,7 @@ class _PathCell extends StatelessWidget {
     return Text(
       text,
       maxLines: 1,
+      textAlign: textAlign,
       overflow: TextOverflow.ellipsis,
       style: appMonoStyle(context, size: 11.5, color: color).copyWith(
         decoration: strikethrough
