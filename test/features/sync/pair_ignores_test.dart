@@ -57,117 +57,147 @@ void main() {
     };
   }
 
-  test('loads list ignores and writes them to both snapshots', () async {
-    final local = SnapshotStore(LocalFileStore(localDir.path));
-    final remote = SnapshotStore(LocalFileStore(remoteDir.path));
-    await local.save(
-      SideSnapshot(
-        base: SnapshotState.fromEntries(entries(), updatedAt: 1),
-        current: SnapshotState.fromEntries(entries(), updatedAt: 2),
-        ignores: const SnapshotIgnores.patterns(['old-local']),
-      ),
-    );
-    await remote.save(
+  Future<void> writeIgnores(Directory root, SnapshotIgnores? ignores) {
+    return SnapshotStore(LocalFileStore(root.path)).save(
       SideSnapshot(
         base: SnapshotState.empty(),
-        current: SnapshotState.fromEntries(entries(), updatedAt: 3),
-        ignores: const SnapshotIgnores.patterns(['old-remote']),
+        current: SnapshotState.fromEntries(entries(), updatedAt: 1),
+        ignores: ignores,
       ),
+    );
+  }
+
+  Future<SideSnapshot> readSnapshot(Directory root) async {
+    return (await SnapshotStore(LocalFileStore(root.path)).load()).snapshot!;
+  }
+
+  test('prefers the newer timestamp', () async {
+    await writeIgnores(
+      localDir,
+      const SnapshotIgnores(id: 'a', time: 10, lines: ['local-rule']),
+    );
+    await writeIgnores(
+      remoteDir,
+      const SnapshotIgnores(id: 'b', time: 20, lines: ['remote-rule']),
     );
 
     final loaded = await createStore().load();
-    expect(loaded.source, IgnoresSource.local);
-    expect(loaded.form, IgnoresForm.builtinList);
-    expect(loaded.text, 'old-local');
-    expect(loaded.warning, isNull);
 
-    await createStore().save(
-      form: IgnoresForm.builtinList,
-      text: '/skip/\n\n*.tmp\n',
+    expect(loaded.local!.lines, ['local-rule']);
+    expect(loaded.remote!.lines, ['remote-rule']);
+    expect(loaded.effective!.lines, ['remote-rule']);
+    expect(loaded.defaultSource, IgnoresSource.remoteList);
+    expect(loaded.availableSources, [
+      IgnoresSource.manual,
+      IgnoresSource.localList,
+      IgnoresSource.remoteList,
+    ]);
+    expect(loaded.warning, isNull);
+  });
+
+  test('prefers local when timestamps tie', () async {
+    await writeIgnores(
+      localDir,
+      const SnapshotIgnores(id: 'a', time: 20, lines: ['local-rule']),
+    );
+    await writeIgnores(
+      remoteDir,
+      const SnapshotIgnores(id: 'b', time: 20, lines: ['remote-rule']),
     );
 
-    final afterLocal = (await local.load()).snapshot!;
-    final afterRemote = (await remote.load()).snapshot!;
-    expect(afterLocal.ignores.patterns, ['/skip/', '*.tmp']);
-    expect(afterRemote.ignores.patterns, ['/skip/', '*.tmp']);
-    expect(afterLocal.current.entries['.']!.files.keys, ['keep.txt']);
-    expect(afterRemote.current.entries['.']!.files.keys, ['keep.txt']);
+    final loaded = await createStore().load();
+
+    expect(loaded.effective!.lines, ['local-rule']);
+    expect(loaded.defaultSource, IgnoresSource.localList);
   });
+
+  test('uses the only configured side', () async {
+    await writeIgnores(
+      localDir,
+      const SnapshotIgnores(id: 'a', time: 5, lines: ['only-local']),
+    );
+
+    final loaded = await createStore().load();
+
+    expect(loaded.remote, isNull);
+    expect(loaded.effective!.lines, ['only-local']);
+    expect(loaded.defaultSource, IgnoresSource.localList);
+    expect(loaded.availableSources, [
+      IgnoresSource.manual,
+      IgnoresSource.localList,
+    ]);
+  });
+
+  test('starts the manual editor empty when neither side has rules', () async {
+    await File(p.join(localDir.path, PairIgnoresStore.gitignoreFile))
+        .writeAsString('# local\n*.log\n');
+    await File(p.join(remoteDir.path, PairIgnoresStore.gitignoreFile))
+        .writeAsString('/tmp/\n');
+
+    final loaded = await createStore().load();
+
+    expect(loaded.effective, isNull);
+    expect(loaded.defaultSource, IgnoresSource.manual);
+    expect(loaded.textFor(loaded.defaultSource), isEmpty);
+    expect(loaded.availableSources, [
+      IgnoresSource.manual,
+      IgnoresSource.localGitignore,
+      IgnoresSource.remoteGitignore,
+    ]);
+    expect(loaded.textFor(IgnoresSource.localGitignore), '# local\n*.log');
+    expect(loaded.textFor(IgnoresSource.remoteGitignore), '/tmp/');
+  });
+
+  test(
+    'saves the same rules to both sides and keeps current entries',
+    () async {
+      await writeIgnores(localDir, null);
+      await writeIgnores(remoteDir, null);
+      const ignores = SnapshotIgnores(
+        id: 'saved',
+        time: 123,
+        lines: ['/skip/', '', '# comment', '!**/.gitkeep'],
+      );
+
+      await createStore().save(ignores);
+
+      final local = await readSnapshot(localDir);
+      final remote = await readSnapshot(remoteDir);
+      for (final snapshot in [local, remote]) {
+        expect(snapshot.ignores!.id, 'saved');
+        expect(snapshot.ignores!.time, 123);
+        expect(snapshot.ignores!.lines, [
+          '/skip/',
+          '',
+          '# comment',
+          '!**/.gitkeep',
+        ]);
+      }
+      expect(local.current.entries['.']!.files.keys, ['keep.txt']);
+      expect(remote.current.entries['.']!.files.keys, ['keep.txt']);
+    },
+  );
 
   test('creates seed snapshots when neither side has one', () async {
-    final loaded = await createStore().load();
-    expect(loaded.source, isNull);
-    expect(loaded.form, IgnoresForm.builtinList);
-    expect(loaded.text, isEmpty);
+    await createStore().save(SnapshotIgnores.create(const ['a', 'b'], time: 7));
 
-    await createStore().save(form: IgnoresForm.builtinList, text: 'a\nb');
-
-    final afterLocal = (await SnapshotStore(
-      LocalFileStore(localDir.path),
-    ).load()).snapshot!;
-    final afterRemote = (await SnapshotStore(
-      LocalFileStore(remoteDir.path),
-    ).load()).snapshot!;
-    expect(afterLocal.ignores.patterns, ['a', 'b']);
-    expect(afterRemote.ignores.patterns, ['a', 'b']);
-    expect(afterLocal.current.isEmpty, isTrue);
-    expect(afterRemote.current.isEmpty, isTrue);
+    final local = await readSnapshot(localDir);
+    final remote = await readSnapshot(remoteDir);
+    expect(local.ignores!.lines, ['a', 'b']);
+    expect(remote.ignores!.lines, ['a', 'b']);
+    expect(local.ignores!.id, remote.ignores!.id);
+    expect(local.current.isEmpty, isTrue);
+    expect(remote.current.isEmpty, isTrue);
   });
 
-  test('adopts the peer .gitignore when the local folder has none', () async {
-    const content = '# from peer\n*.log\n';
-    await File(p.join(remoteDir.path, PairIgnoresStore.gitignoreFile))
-        .writeAsString(content);
-
-    final loaded = await createStore().load();
-
-    expect(loaded.source, IgnoresSource.remote);
-    expect(loaded.form, IgnoresForm.gitignore);
-    expect(loaded.text, content);
-    expect(loaded.warning, isNull);
-    expect(
-      File(p.join(localDir.path, PairIgnoresStore.gitignoreFile))
-          .readAsStringSync(),
-      content,
-    );
-  });
-
-  test('loads .gitignore and writes it back on both sides', () async {
-    await File(p.join(localDir.path, PairIgnoresStore.gitignoreFile))
-        .writeAsString('# keep\n*.log\n');
-    await SnapshotStore(LocalFileStore(localDir.path)).save(
-      SideSnapshot(
-        base: SnapshotState.empty(),
-        current: SnapshotState.empty(),
-        ignores: const SnapshotIgnores.gitignore(),
-      ),
-    );
-
-    final loaded = await createStore().load();
-    expect(loaded.source, IgnoresSource.local);
-    expect(loaded.form, IgnoresForm.gitignore);
-    expect(loaded.text, '# keep\n*.log\n');
-
-    await createStore().save(form: IgnoresForm.gitignore, text: '*.log\n/tmp/');
-
-    expect(
-      File(p.join(localDir.path, PairIgnoresStore.gitignoreFile))
-          .readAsStringSync(),
-      '*.log\n/tmp/\n',
-    );
-    expect(
-      File(p.join(remoteDir.path, PairIgnoresStore.gitignoreFile))
-          .readAsStringSync(),
-      '*.log\n/tmp/\n',
-    );
-
-    final afterLocal = (await SnapshotStore(
-      LocalFileStore(localDir.path),
-    ).load()).snapshot!;
-    final afterRemote = (await SnapshotStore(
-      LocalFileStore(remoteDir.path),
-    ).load()).snapshot!;
-    expect(afterLocal.ignores.useGitignore, isTrue);
-    expect(afterRemote.ignores.useGitignore, isTrue);
+  test('splitLines keeps comments and drops one trailing newline', () {
+    expect(PairIgnoresStore.splitLines('/a/\n\n# note\n!b\n'), [
+      '/a/',
+      '',
+      '# note',
+      '!b',
+    ]);
+    expect(PairIgnoresStore.splitLines(''), isEmpty);
+    expect(PairIgnoresStore.splitLines('/a/\r\n/b/\r\n'), ['/a/', '/b/']);
   });
 }

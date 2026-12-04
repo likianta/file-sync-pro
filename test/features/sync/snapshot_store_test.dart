@@ -50,14 +50,16 @@ void main() {
     final snapshot = SideSnapshot(
       base: SnapshotState.empty(),
       current: current,
-      ignores: const SnapshotIgnores.patterns(['/skip/', '*.tmp']),
+      ignores: SnapshotIgnores.create(const ['/skip/', '*.tmp'], time: 999),
     );
     await store.save(snapshot);
 
     final loaded = await store.load();
     final result = loaded.snapshot!;
     expect(result.base.isEmpty, isTrue);
-    expect(result.ignores.patterns, ['/skip/', '*.tmp']);
+    expect(result.ignores!.lines, ['/skip/', '*.tmp']);
+    expect(result.ignores!.time, 999);
+    expect(result.ignores!.id, SnapshotIgnores.computeId(['/skip/', '*.tmp']));
     expect(result.current.updatedAt, 1234);
     expect(result.current.key, current.key);
     expect(result.current.entries.keys, ['.', 'docs']);
@@ -96,13 +98,25 @@ void main() {
     expect(loaded.legacy, isTrue);
     expect(loaded.snapshot, isNotNull);
     expect(loaded.snapshot!.current.isEmpty, isTrue);
-    expect(loaded.snapshot!.ignores.patterns, ['/skip/']);
+    expect(loaded.snapshot!.ignores!.lines, ['/skip/']);
     expect(loaded.backupPath, isNotNull);
     expect(File(loaded.backupPath!).readAsStringSync(), contains('"old"'));
 
     final text = await origin.readAsString();
     expect(text, contains('"hash_algo": "xxh64-v1"'));
-    expect(text, contains('"ignores": ['));
+    expect(text, contains('"ignores": {'));
+  });
+
+  test('writes null ignores for a fresh snapshot', () async {
+    final store = SnapshotStore(LocalFileStore(temp.path));
+    await store.save(
+      SideSnapshot(base: SnapshotState.empty(), current: SnapshotState.empty()),
+    );
+
+    final text = await File(p.join(temp.path, SnapshotStore.defaultFileName))
+        .readAsString();
+    expect(text, contains('"ignores": null'));
+    expect((await store.load()).snapshot!.ignores, isNull);
   });
 
   test('moves a legacy snapshot to the backup directory', () async {

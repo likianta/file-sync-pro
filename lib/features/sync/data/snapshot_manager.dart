@@ -40,16 +40,6 @@ final class SnapshotLegacyException implements Exception {
   String toString() => 'Snapshot on $side uses an old format.';
 }
 
-final class SnapshotIgnoresException implements Exception {
-  const SnapshotIgnoresException(this.root, this.message);
-
-  final String root;
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
 /// Owns the local filesystem side of snapshot scanning.
 final class LocalSnapshotManager {
   LocalSnapshotManager({required this.root, required this.store});
@@ -103,8 +93,8 @@ final class LocalSnapshotManager {
       if (!createIfMissing) throw const SnapshotMissingException('local');
     }
 
-    final effectiveIgnores = existing?.ignores ?? await _initialIgnores();
-    final rules = await resolveSnapshotIgnores(effectiveIgnores, root);
+    final effectiveIgnores = existing?.ignores;
+    final rules = resolveSnapshotIgnores(effectiveIgnores);
     final cache = _memoryCacheFrom(existing?.current, root);
 
     final manifest = await LocalScanner(
@@ -124,17 +114,10 @@ final class LocalSnapshotManager {
     final snapshot = SideSnapshot(
       base: existing?.base ?? SnapshotState.empty(),
       current: current,
-      ignores: effectiveIgnores,
+      ignores: existing?.ignores,
     );
     await store.save(snapshot);
     return snapshot;
-  }
-
-  /// New snapshots adopt `$gitignore` when the root already has a `.gitignore`.
-  Future<SnapshotIgnores> _initialIgnores() async {
-    return await store.store.exists('.gitignore')
-        ? const SnapshotIgnores.gitignore()
-        : SnapshotIgnores.empty;
   }
 
   /// Refreshes one file's entry in `current` without walking a folder.
@@ -154,7 +137,7 @@ final class LocalSnapshotManager {
       if (loaded.legacy) throw const SnapshotLegacyException('local');
       throw const SnapshotMissingException('local');
     }
-    final rules = await resolveSnapshotIgnores(existing.ignores, root);
+    final rules = resolveSnapshotIgnores(existing.ignores);
     final entries = _copyFolders(existing.current.entries);
     final parent = folderKey(parentScope(path));
     final folder = entries[parent];
@@ -212,28 +195,8 @@ Map<String, FolderSnapshot> _copyFolders(Map<String, FolderSnapshot> source) {
 
 /// Turns snapshot ignores into scanner rules. Built-in safety patterns always
 /// apply, including the snapshot file itself and the `.git` directory.
-Future<IgnoreRules> resolveSnapshotIgnores(
-  SnapshotIgnores ignores,
-  String root,
-) async {
-  final patterns = <String>[];
-  if (ignores.useGitignore) {
-    final file = File(p.join(root, '.gitignore'));
-    if (!await file.exists()) {
-      throw SnapshotIgnoresException(
-        root,
-        'Snapshot ignores is \$gitignore but .gitignore was not found in $root',
-      );
-    }
-    patterns.addAll(
-      (await file.readAsLines())
-          .map((line) => line.trim())
-          .where((line) => line.isNotEmpty),
-    );
-  } else {
-    patterns.addAll(ignores.patterns);
-  }
-  return IgnoreRules.defaults(extra: patterns);
+IgnoreRules resolveSnapshotIgnores(SnapshotIgnores? ignores) {
+  return IgnoreRules.defaults(extra: ignores?.lines ?? const []);
 }
 
 MemoryHashCache _memoryCacheFrom(SnapshotState? current, String root) {

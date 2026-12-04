@@ -1,12 +1,11 @@
 /// Reads and updates the ignore rules used by one sync pair.
 ///
-/// Two forms are supported, mirroring `.file_sync_shot.json`:
-/// - `"$gitignore"`: the editor shows `<root>/.gitignore` and saves back to it.
-/// - a list of patterns: the editor shows one pattern per line and saves the
-///   list inside the snapshot.
+/// Both sides store the rules in `.file_sync_shot.json` under `ignores`.
+/// The editor may also import either side's `.gitignore` as a starting point,
+/// but scans only use the snapshot list.
 ///
-/// The snapshot is the single source of truth for the form, so opening the
-/// editor has no side effects and editing always writes the same form back.
+/// When the two sides disagree, the newer `time` wins and the local side
+/// breaks time ties. Saving writes the same value to both sides.
 library;
 
 import 'dart:convert';
@@ -18,36 +17,97 @@ import '../data/file_store.dart';
 import '../data/snapshot_store.dart';
 import '../domain/sync_snapshot.dart';
 
-/// Side that supplied the ignore rules shown by the editor.
-enum IgnoresSource { local, remote }
+/// Where the editor's text came from.
+enum IgnoresSource {
+  manual('Manual edit'),
+  localList('Local list'),
+  remoteList('Remote list'),
+  localGitignore('Local .gitignore'),
+  remoteGitignore('Remote .gitignore');
 
-/// How the ignore rules are stored.
-enum IgnoresForm {
-  /// A `"$gitignore"` marker; the rules live in `<root>/.gitignore`.
-  gitignore,
+  const IgnoresSource(this.label);
 
-  /// A plain list of patterns inside `.file_sync_shot.json`.
-  builtinList,
+  final String label;
 }
 
-final class IgnoresLoadResult {
-  const IgnoresLoadResult({
-    required this.form,
-    required this.text,
-    this.source,
+/// Ignore rules read from both sides of one pair.
+final class PairIgnoresLoadResult {
+  const PairIgnoresLoadResult({
+    required this.local,
+    required this.remote,
+    required this.localGitignore,
+    required this.remoteGitignore,
     this.warning,
   });
 
-  final IgnoresForm form;
+  final SnapshotIgnores? local;
+  final SnapshotIgnores? remote;
 
-  /// Multiline editor content: `.gitignore` lines or one pattern per line.
-  final String text;
-
-  /// Null when neither side has a snapshot yet.
-  final IgnoresSource? source;
+  /// Raw `.gitignore` text, or null when the file does not exist.
+  final String? localGitignore;
+  final String? remoteGitignore;
 
   /// Non-fatal problem such as an unreachable peer.
   final String? warning;
+
+  /// The rules that win: a stored value beats null, the newer `time` wins
+  /// when both sides have one, and the local side breaks time ties.
+  SnapshotIgnores? get effective {
+    final a = local;
+    final b = remote;
+    if (a == null) return b;
+    if (b == null) return a;
+    if (a.id == b.id) return a;
+    return a.time >= b.time ? a : b;
+  }
+
+  /// Source to select first: the stored winner, or Manual edit when neither
+  /// side has rules yet.
+  IgnoresSource get defaultSource {
+    final a = local;
+    final b = remote;
+    if (a == null && b == null) return IgnoresSource.manual;
+    if (a == null) return IgnoresSource.remoteList;
+    if (b == null) return IgnoresSource.localList;
+    return a.id == b.id || a.time >= b.time
+        ? IgnoresSource.localList
+        : IgnoresSource.remoteList;
+  }
+
+  /// Sources the editor may offer. Manual edit is always available.
+  List<IgnoresSource> get availableSources {
+    return [
+      IgnoresSource.manual,
+      if (local != null) IgnoresSource.localList,
+      if (remote != null) IgnoresSource.remoteList,
+      if (localGitignore != null) IgnoresSource.localGitignore,
+      if (remoteGitignore != null) IgnoresSource.remoteGitignore,
+    ];
+  }
+
+  /// Editor content for [source].
+  String textFor(IgnoresSource source) {
+    return switch (source) {
+      IgnoresSource.manual => _trimTrailingNewline(
+        effective?.lines.join('\n') ?? '',
+      ),
+      IgnoresSource.localList => local?.lines.join('\n') ?? '',
+      IgnoresSource.remoteList => remote?.lines.join('\n') ?? '',
+      IgnoresSource.localGitignore => _trimTrailingNewline(
+        localGitignore ?? '',
+      ),
+      IgnoresSource.remoteGitignore => _trimTrailingNewline(
+        remoteGitignore ?? '',
+      ),
+    };
+  }
+
+  static String _trimTrailingNewline(String text) {
+    final normalized = text.replaceAll('\r\n', '\n');
+    return normalized.endsWith('\n')
+        ? normalized.substring(0, normalized.length - 1)
+        : normalized;
+  }
 }
 
 final class IgnoresSaveException implements Exception {
@@ -81,138 +141,72 @@ final class PairIgnoresStore {
   final String pairName;
   final Duration timeout;
 
-  /// Reads the stored form and the matching editor content.
-  ///
-  /// The local snapshot wins over the remote one. When the local folder has no
-  /// `.gitignore` but the peer has one, the peer file is copied into the local
-  /// folder before it is shown. Nothing else is migrated or rewritten here, so
-  /// opening the editor has no other side effects.
-  Future<IgnoresLoadResult> load() async {
+  /// Reads both sides. Problems are collected in [PairIgnoresLoadResult.warning]
+  /// so the editor can open even when the peer is unreachable.
+  Future<PairIgnoresLoadResult> load() async {
     final problems = <String>[];
     final localStore = LocalFileStore(localRoot);
+
+    SnapshotIgnores? local;
+    try {
+      local = await _readIgnores(localStore);
+    } catch (error) {
+      problems.add('Cannot read the local snapshot: $error');
+    }
 
     String? localGitignore;
     try {
       localGitignore = await _readText(localStore, gitignoreFile);
     } catch (error) {
-      problems.add('Cannot read $gitignoreFile: $error');
+      problems.add('Cannot read the local $gitignoreFile: $error');
     }
 
-    SnapshotIgnores? localIgnores;
-    try {
-      localIgnores = await _readIgnores(localStore);
-    } catch (error) {
-      problems.add('Cannot read the local snapshot: $error');
-    }
-
-    if (localIgnores != null && !localIgnores.useGitignore) {
-      return IgnoresLoadResult(
-        form: IgnoresForm.builtinList,
-        text: localIgnores.patterns.join('\n'),
-        source: IgnoresSource.local,
-        warning: _warning(problems),
-      );
-    }
-
-    if (localGitignore != null) {
-      return IgnoresLoadResult(
-        form: IgnoresForm.gitignore,
-        text: localGitignore,
-        source: IgnoresSource.local,
-        warning: _warning(problems),
-      );
-    }
-
-    // The local side has no .gitignore (and either no snapshot or a
-    // "$gitignore" marker). Ask the peer and mirror its file locally.
+    SnapshotIgnores? remote;
+    String? remoteGitignore;
     if (remoteUrl.isNotEmpty) {
       final transport = _transport();
       try {
-        final remoteStore = HttpFileStore(
-          transport,
-          basePath: _remoteBase.subPath,
-        );
-        String? remoteGitignore;
+        final store = HttpFileStore(transport, basePath: _remoteBase.subPath);
         try {
-          remoteGitignore = await _readText(remoteStore, gitignoreFile);
+          remote = await _readIgnores(store);
+        } catch (error) {
+          problems.add('Cannot read the remote snapshot: $error');
+        }
+        try {
+          remoteGitignore = await _readText(store, gitignoreFile);
         } catch (error) {
           problems.add('Cannot read the remote $gitignoreFile: $error');
         }
-        if (remoteGitignore != null) {
-          try {
-            await _writeText(localStore, gitignoreFile, remoteGitignore);
-          } catch (error) {
-            problems.add('Cannot save $gitignoreFile locally: $error');
-          }
-          return IgnoresLoadResult(
-            form: IgnoresForm.gitignore,
-            text: remoteGitignore,
-            source: IgnoresSource.remote,
-            warning: _warning(problems),
-          );
-        }
-
-        if (localIgnores == null) {
-          final remoteIgnores = await _readIgnores(remoteStore);
-          if (remoteIgnores != null) {
-            return IgnoresLoadResult(
-              form: remoteIgnores.useGitignore
-                  ? IgnoresForm.gitignore
-                  : IgnoresForm.builtinList,
-              text: remoteIgnores.useGitignore
-                  ? ''
-                  : remoteIgnores.patterns.join('\n'),
-              source: IgnoresSource.remote,
-              warning: _warning(problems),
-            );
-          }
-        }
-      } catch (error) {
-        problems.add('Cannot read the remote snapshot: $error');
       } finally {
         await transport.close();
       }
     }
 
-    if (localIgnores != null) {
-      return IgnoresLoadResult(
-        form: IgnoresForm.gitignore,
-        text: '',
-        source: IgnoresSource.local,
-        warning: _warning(problems),
-      );
-    }
-
-    return IgnoresLoadResult(
-      form: IgnoresForm.builtinList,
-      text: '',
-      warning: _warning(problems),
+    return PairIgnoresLoadResult(
+      local: local,
+      remote: remote,
+      localGitignore: localGitignore,
+      remoteGitignore: remoteGitignore,
+      warning: problems.isEmpty ? null : problems.join('\n'),
     );
   }
 
-  static String? _warning(List<String> problems) {
-    return problems.isEmpty ? null : problems.join('\n');
+  /// Splits editor text the way Python's `splitlines` does: CRLF is
+  /// normalized and one trailing newline adds no blank line.
+  static List<String> splitLines(String text) {
+    return const LineSplitter().convert(text);
   }
 
-  /// Writes [text] back using the stored [form] on both sides.
-  ///
-  /// In list form the snapshot keeps its base and current entries and only
-  /// `ignores` changes. In gitignore form `<root>/.gitignore` is rewritten and
-  /// the snapshot keeps the `"$gitignore"` marker.
-  Future<void> save({required IgnoresForm form, required String text}) async {
+  /// Writes [ignores] to both snapshots, creating empty seeds when a side has
+  /// no snapshot yet.
+  Future<void> save(SnapshotIgnores ignores) async {
     final backupDir = defaultSnapshotBackupDir();
 
     try {
       final store = LocalFileStore(localRoot);
-      await _saveSide(
-        store: store,
-        snapshot: SnapshotStore(
-          store,
-          backupDir: backupDir,
-          label: '$pairName-local',
-        ),
-        form: form,
-        text: text,
+      await _writeSnapshot(
+        SnapshotStore(store, backupDir: backupDir, label: '$pairName-local'),
+        ignores,
       );
     } catch (error) {
       throw IgnoresSaveException('local', error);
@@ -222,15 +216,9 @@ final class PairIgnoresStore {
     final transport = _transport();
     try {
       final store = HttpFileStore(transport, basePath: _remoteBase.subPath);
-      await _saveSide(
-        store: store,
-        snapshot: SnapshotStore(
-          store,
-          backupDir: backupDir,
-          label: '$pairName-remote',
-        ),
-        form: form,
-        text: text,
+      await _writeSnapshot(
+        SnapshotStore(store, backupDir: backupDir, label: '$pairName-remote'),
+        ignores,
       );
     } catch (error) {
       throw IgnoresSaveException('remote', error);
@@ -247,26 +235,6 @@ final class PairIgnoresStore {
       token: token,
       timeout: timeout,
     );
-  }
-
-  static Future<void> _saveSide({
-    required FileStore store,
-    required SnapshotStore snapshot,
-    required IgnoresForm form,
-    required String text,
-  }) async {
-    switch (form) {
-      case IgnoresForm.gitignore:
-        await _writeText(store, gitignoreFile, text);
-        await _writeSnapshot(snapshot, const SnapshotIgnores.gitignore());
-      case IgnoresForm.builtinList:
-        final patterns = text
-            .split('\n')
-            .map((line) => line.trim())
-            .where((line) => line.isNotEmpty)
-            .toList();
-        await _writeSnapshot(snapshot, SnapshotIgnores.patterns(patterns));
-    }
   }
 
   static Future<void> _writeSnapshot(
@@ -290,8 +258,7 @@ final class PairIgnoresStore {
     if (text == null || text.trim().isEmpty) return null;
     final decoded = jsonDecode(text);
     if (decoded is! Map) return null;
-    final raw = decoded['ignores'];
-    return raw == null ? SnapshotIgnores.empty : SnapshotIgnores.fromJson(raw);
+    return SnapshotIgnores.fromJson(decoded['ignores']);
   }
 
   static Future<String?> _readText(FileStore store, String relPath) async {
@@ -302,18 +269,5 @@ final class PairIgnoresStore {
     }
     final bytes = builder.takeBytes();
     return bytes.isEmpty ? '' : utf8.decode(bytes);
-  }
-
-  static Future<void> _writeText(
-    FileStore store,
-    String relPath,
-    String text,
-  ) async {
-    final normalized = text.isEmpty || text.endsWith('\n') ? text : '$text\n';
-    await store.writeAtomically(
-      relPath,
-      Stream.value(utf8.encode(normalized)),
-      modified: DateTime.now(),
-    );
   }
 }

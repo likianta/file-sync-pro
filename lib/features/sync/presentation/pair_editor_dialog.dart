@@ -8,6 +8,7 @@ import '../../../app/ui.dart';
 import '../../transport/http_transport.dart';
 import '../application/pair_ignores.dart';
 import '../application/sync_client_config.dart';
+import '../domain/sync_snapshot.dart';
 
 final class PairEditorResult {
   const PairEditorResult({required this.entry});
@@ -92,9 +93,10 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
   bool _saving = false;
   String? _ignoresWarning;
   String? _saveError;
-  IgnoresForm _ignoresForm = IgnoresForm.builtinList;
-  IgnoresSource? _ignoresSource;
+  PairIgnoresLoadResult? _ignoresLoad;
+  IgnoresSource _ignoresSource = IgnoresSource.manual;
   String _loadedIgnoresText = '';
+  String _manualIgnores = '';
   int _ignoresRequest = 0;
   bool _disposed = false;
 
@@ -172,6 +174,7 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
           }
         }
       });
+      _loadIgnores();
     } catch (error) {
       if (!mounted) return;
       setState(() => _mountError = error.toString());
@@ -340,74 +343,44 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
     );
     final result = await store.load();
     if (_disposed || !mounted || request != _ignoresRequest) return;
+    final source = result.defaultSource;
+    final text = result.textFor(source);
     setState(() {
       _loadingIgnores = false;
-      _ignoresForm = result.form;
-      _ignoresSource = result.source;
-      _loadedIgnoresText = result.text;
-      _ignores.text = result.text;
+      _ignoresLoad = result;
+      _ignoresSource = source;
+      _loadedIgnoresText = text;
+      _manualIgnores = result.textFor(IgnoresSource.manual);
+      _ignores.text = text;
       _ignoresWarning = result.warning;
     });
   }
 
-  static String _normalizedList(String text) {
-    return text
-        .split('\n')
-        .map((line) => line.trim())
-        .where((line) => line.isNotEmpty)
-        .join('\n');
-  }
+  /// True when the editor still matches the loaded effective rules.
+  bool get _ignoresUnchanged => _ignores.text == _loadedIgnoresText;
 
-  static String _trimTrailingNewline(String text) {
-    return text.endsWith('\n') ? text.substring(0, text.length - 1) : text;
-  }
-
-  bool get _ignoresUnchanged {
-    if (_ignoresForm == IgnoresForm.gitignore) {
-      return _trimTrailingNewline(_ignores.text) ==
-          _trimTrailingNewline(_loadedIgnoresText);
-    }
-    return _normalizedList(_ignores.text) ==
-        _normalizedList(_loadedIgnoresText);
-  }
-
-  /// Writes the current editor content in the opposite storage form and keeps
-  /// the dialog open so the badges and hints update in place.
-  Future<void> _saveAsOtherForm() async {
-    if (!_canSave || _saving || _loadingIgnores) return;
-    final target = _ignoresForm == IgnoresForm.gitignore
-        ? IgnoresForm.builtinList
-        : IgnoresForm.gitignore;
-    final entry = _buildEntry();
-
+  /// Reloads the textarea from another source, keeping the manual draft.
+  void _selectIgnoresSource(IgnoresSource source) {
+    final load = _ignoresLoad;
+    if (load == null || source == _ignoresSource) return;
     setState(() {
-      _saving = true;
-      _saveError = null;
+      if (_ignoresSource == IgnoresSource.manual) {
+        _manualIgnores = _ignores.text;
+      }
+      _ignoresSource = source;
+      _ignores.text = source == IgnoresSource.manual
+          ? _manualIgnores
+          : load.textFor(source);
     });
-    try {
-      await PairIgnoresStore(
-        localRoot: entry.localRoot,
-        remoteUrl: entry.remoteUrlFor(widget.device),
-        token: widget.token,
-        pairName: entry.name,
-      ).save(form: target, text: _ignores.text);
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _ignoresForm = target;
-        _loadedIgnoresText = target == IgnoresForm.gitignore
-            ? (_ignores.text.isEmpty || _ignores.text.endsWith('\n')
-                  ? _ignores.text
-                  : '${_ignores.text}\n')
-            : _normalizedList(_ignores.text);
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _saveError = error.toString();
-      });
+  }
+
+  /// The value a save writes: the textarea when it was edited, otherwise the
+  /// rules that win the merge. Both-null saves an empty list.
+  SnapshotIgnores _resolvedIgnores() {
+    if (!_ignoresUnchanged) {
+      return SnapshotIgnores.create(PairIgnoresStore.splitLines(_ignores.text));
     }
+    return _ignoresLoad?.effective ?? SnapshotIgnores.create(const []);
   }
 
   SyncPairEntry _buildEntry() {
@@ -420,15 +393,10 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
     );
   }
 
-  Future<void> _save() async {
-    if (!_canSave || _saving) return;
-    final entry = _buildEntry();
-
-    if (_ignoresUnchanged) {
-      Navigator.of(context).pop(PairEditorResult(entry: entry));
-      return;
-    }
-
+  Future<bool> _writeIgnores(
+    SyncPairEntry entry,
+    SnapshotIgnores ignores,
+  ) async {
     setState(() {
       _saving = true;
       _saveError = null;
@@ -439,16 +407,57 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
         remoteUrl: entry.remoteUrlFor(widget.device),
         token: widget.token,
         pairName: entry.name,
-      ).save(form: _ignoresForm, text: _ignores.text);
-      if (!mounted) return;
-      Navigator.of(context).pop(PairEditorResult(entry: entry));
+      ).save(ignores);
+      if (!mounted) return false;
+      setState(() => _saving = false);
+      return true;
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {
         _saving = false;
         _saveError = error.toString();
       });
+      return false;
     }
+  }
+
+  /// Saves the ignore rules to both sides without closing the dialog.
+  Future<void> _saveIgnores() async {
+    if (!_canSave || _saving || _loadingIgnores) return;
+    final ignores = _resolvedIgnores();
+    if (!await _writeIgnores(_buildEntry(), ignores)) return;
+    if (!mounted) return;
+    final load = _ignoresLoad;
+    final text = ignores.lines.join('\n');
+    setState(() {
+      _ignoresLoad = PairIgnoresLoadResult(
+        local: ignores,
+        remote: ignores,
+        localGitignore: load?.localGitignore,
+        remoteGitignore: load?.remoteGitignore,
+      );
+      _loadedIgnoresText = text;
+      _manualIgnores = text;
+      _ignores.text = text;
+      _ignoresWarning = null;
+    });
+  }
+
+  /// Saves the pair. Both sides end up with the same ignore rules.
+  Future<void> _save() async {
+    if (!_canSave || _saving) return;
+    final entry = _buildEntry();
+    final load = _ignoresLoad;
+    final sidesMatch =
+        load != null &&
+        load.local != null &&
+        load.remote != null &&
+        load.local!.id == load.remote!.id;
+    if (!_ignoresUnchanged || (load != null && !sidesMatch)) {
+      if (!await _writeIgnores(entry, _resolvedIgnores())) return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop(PairEditorResult(entry: entry));
   }
 
   bool get _canSave {
@@ -657,50 +666,48 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                       child: Wrap(
                         alignment: WrapAlignment.end,
                         crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 6,
-                        runSpacing: 4,
+                        spacing: 8,
+                        runSpacing: 6,
                         children: [
-                          if (_ignoresSource != null)
-                            FBadge(
+                          SizedBox(
+                            width: 190,
+                            child: FSelect<IgnoresSource>(
                               key: const ValueKey<String>(
-                                'sync.pair.ignores.side',
+                                'sync.pair.ignores.source',
                               ),
-                              variant: _ignoresSource == IgnoresSource.local
-                                  ? FBadgeVariant.primary
-                                  : FBadgeVariant.secondary,
-                              child: Text(
-                                _ignoresSource == IgnoresSource.local
-                                    ? 'Local'
-                                    : 'Remote',
+                              control: FSelectControl<IgnoresSource>.lifted(
+                                value: _ignoresSource,
+                                onChange: (value) {
+                                  if (value != null) {
+                                    _selectIgnoresSource(value);
+                                  }
+                                },
                               ),
-                            ),
-                          FBadge(
-                            key: const ValueKey<String>(
-                              'sync.pair.ignores.form',
-                            ),
-                            variant: FBadgeVariant.outline,
-                            child: Text(
-                              _ignoresForm == IgnoresForm.gitignore
-                                  ? 'Gitignore'
-                                  : 'BuiltinList',
+                              items: {
+                                for (final source
+                                    in _ignoresLoad?.availableSources ??
+                                        const [IgnoresSource.manual])
+                                  source.label: source,
+                              },
+                              hint: 'Source',
+                              enabled: !_loadingIgnores && !_saving,
+                              size: appFieldSize,
                             ),
                           ),
                           AppButton(
                             key: const ValueKey<String>(
-                              'sync.pair.ignores.switchForm',
+                              'sync.pair.ignores.save',
                             ),
                             onPress: _canSave && !_saving && !_loadingIgnores
-                                ? _saveAsOtherForm
+                                ? _saveIgnores
                                 : null,
-                            variant: FButtonVariant.ghost,
+                            variant: FButtonVariant.outline,
                             mainAxisSize: MainAxisSize.min,
-                            tooltip:
-                                'Rewrite the rules in the other storage form',
-                            child: Text(
-                              _ignoresForm == IgnoresForm.gitignore
-                                  ? 'Save as list'
-                                  : 'Save as .gitignore',
+                            prefix: AppIcon(
+                              HugeIcons.strokeRoundedFloppyDisk,
+                              size: 14,
                             ),
+                            child: const Text('Save'),
                           ),
                         ],
                       ),
@@ -718,13 +725,10 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                   style: appMonoFieldStyle(context, size: 12),
                   label: const Text('Patterns'),
                   hint: '/node_modules/\n*.tmp',
-                  description: Text(
-                    _ignoresForm == IgnoresForm.gitignore
-                        ? 'Loaded from <root>/.gitignore and saved to both '
-                              'sides; the next scan applies them.'
-                        : 'One pattern per line. Stored in '
-                              '<root>/.file_sync_shot.json on both sides; '
-                              'the next scan applies them.',
+                  description: const Text(
+                    'One pattern per line; comments and blank lines are kept. '
+                    'Stored in <root>/.file_sync_shot.json on both sides; '
+                    'the next scan applies them.',
                   ),
                 ),
                 if (_ignoresWarning != null) ...[

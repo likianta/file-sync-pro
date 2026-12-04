@@ -198,8 +198,6 @@ final class FileServer {
       );
     } on SnapshotMissingException {
       throw const _HttpError(409, 'Snapshot missing');
-    } on SnapshotIgnoresException catch (error) {
-      throw _HttpError(400, error.message);
     } on SnapshotPathException catch (error) {
       throw _HttpError(404, error.message);
     }

@@ -249,49 +249,80 @@ final class SnapshotState {
   }
 }
 
-/// Ignore configuration shared by every pair that uses the same root.
+/// Ignore configuration stored inside `.file_sync_shot.json`.
 ///
-/// The snapshot file is the single source of truth so two pairs pointing at
-/// the same folder cannot disagree about what should be scanned.
+/// A side that was never configured stores `null`, so "no ignores yet" and
+/// "an empty ignore list" stay distinguishable. The list keeps raw lines so
+/// comments and blank lines round-trip through the editor.
 final class SnapshotIgnores {
-  const SnapshotIgnores.patterns(this.patterns) : useGitignore = false;
+  const SnapshotIgnores({
+    required this.id,
+    required this.time,
+    required this.lines,
+  });
 
-  const SnapshotIgnores.gitignore() : patterns = const [], useGitignore = true;
+  /// Builds a value from [lines], stamped with [time] or the current time.
+  factory SnapshotIgnores.create(Iterable<String> lines, {int? time}) {
+    final list = List<String>.unmodifiable(lines);
+    return SnapshotIgnores(
+      id: computeId(list),
+      time: time ?? DateTime.now().millisecondsSinceEpoch,
+      lines: list,
+    );
+  }
 
-  static const empty = SnapshotIgnores.patterns([]);
+  /// Stable id: sha256 of the newline-joined lines.
+  static String computeId(Iterable<String> lines) {
+    return sha256.convert(utf8.encode(lines.join('\n'))).toString();
+  }
 
-  final List<String> patterns;
+  final String id;
 
-  final bool useGitignore;
+  /// Last update time in milliseconds since epoch.
+  final int time;
 
-  Object toJson() => useGitignore ? r'$gitignore' : patterns;
+  /// Raw lines, including comments and blank lines.
+  final List<String> lines;
 
-  factory SnapshotIgnores.fromJson(Object? json) {
-    if (json == null) return empty;
-    if (json is String) {
-      if (json == r'$gitignore') return const SnapshotIgnores.gitignore();
-      throw FormatException('Unsupported ignores value: $json');
+  bool get isEmpty => lines.isEmpty;
+
+  Map<String, Object?> toJson() {
+    return {'id': id, 'time': time, 'list': lines};
+  }
+
+  /// Parses the stored `ignores` value.
+  ///
+  /// `null` and the retired `"$gitignore"` marker both mean "not configured".
+  /// A bare list is an older snapshot and is read with an unknown timestamp.
+  static SnapshotIgnores? fromJson(Object? json) {
+    if (json is Map) {
+      final rawLines = json['list'];
+      return SnapshotIgnores(
+        id: json['id'] as String? ?? '',
+        time: (json['time'] as num?)?.toInt() ?? 0,
+        lines: rawLines is List
+            ? rawLines.whereType<String>().toList(growable: false)
+            : const [],
+      );
     }
     if (json is List) {
-      return SnapshotIgnores.patterns(json.whereType<String>().toList());
+      final lines = json.whereType<String>().toList(growable: false);
+      return SnapshotIgnores(id: computeId(lines), time: 0, lines: lines);
     }
-    throw const FormatException('ignores must be a string or a list');
+    return null;
   }
 }
 
 /// The contents of one `.file_sync_shot.json` file.
 final class SideSnapshot {
-  const SideSnapshot({
-    required this.base,
-    required this.current,
-    this.ignores = SnapshotIgnores.empty,
-  });
+  const SideSnapshot({required this.base, required this.current, this.ignores});
 
   final SnapshotState base;
   final SnapshotState current;
 
-  /// Ignore rules used when scanning either side of this root.
-  final SnapshotIgnores ignores;
+  /// Ignore rules used when scanning either side of this root. Null until the
+  /// pair editor saves them for the first time.
+  final SnapshotIgnores? ignores;
 
   SideSnapshot copyWith({
     SnapshotState? base,
@@ -308,7 +339,7 @@ final class SideSnapshot {
   Map<String, Object?> toJson() {
     return {
       'hash_algo': snapshotHashAlgorithm,
-      'ignores': ignores.toJson(),
+      'ignores': ignores?.toJson(),
       'base': base.toJson(),
       'current': current.toJson(),
     };

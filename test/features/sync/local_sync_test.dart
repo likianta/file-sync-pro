@@ -470,7 +470,11 @@ void main() {
   test('uses the ignores stored in the snapshot', () async {
     await _file(alice, '.file_sync_shot.json').writeAsString(
       jsonEncode({
-        'ignores': ['/skip/'],
+        'ignores': {
+          'id': 'test',
+          'time': 1,
+          'list': ['/skip/'],
+        },
         'base': {'key': '', 'updated_at': 0, 'entries': {}},
         'current': {'key': '', 'updated_at': 0, 'entries': {}},
       }),
@@ -482,10 +486,31 @@ void main() {
 
     expect(snapshot.current.entries.containsKey('skip'), isFalse);
     expect(snapshot.current.entries['.']!.files.keys, contains('keep.txt'));
-    expect(snapshot.ignores.patterns, ['/skip/']);
+    expect(snapshot.ignores!.lines, ['/skip/']);
   });
 
-  test('supports \$gitignore snapshot ignores', () async {
+  test('keeps comments and blank lines in the ignores list', () async {
+    await _file(alice, '.file_sync_shot.json').writeAsString(
+      jsonEncode({
+        'ignores': {
+          'id': 'test',
+          'time': 1,
+          'list': ['# note', '', '/skip/'],
+        },
+        'base': {'key': '', 'updated_at': 0, 'entries': {}},
+        'current': {'key': '', 'updated_at': 0, 'entries': {}},
+      }),
+    );
+    await _file(alice, 'skip/hidden.txt').writeAsString('hidden\n');
+    await _file(alice, 'keep.txt').writeAsString('keep\n');
+
+    final snapshot = await withEngine((engine) => engine.scanSide(left: true));
+
+    expect(snapshot.current.entries.containsKey('skip'), isFalse);
+    expect(snapshot.ignores!.lines, ['# note', '', '/skip/']);
+  });
+
+  test('the retired \$gitignore marker means no ignores', () async {
     await _file(alice, '.gitignore').writeAsString('/skip/\n');
     await _file(alice, '.file_sync_shot.json').writeAsString(
       jsonEncode({
@@ -499,31 +524,22 @@ void main() {
 
     final snapshot = await withEngine((engine) => engine.scanSide(left: true));
 
-    expect(snapshot.current.entries.containsKey('skip'), isFalse);
-    expect(snapshot.ignores.useGitignore, isTrue);
+    expect(snapshot.current.entries.containsKey('skip'), isTrue);
+    expect(snapshot.ignores, isNull);
   });
 
-  test('new snapshots adopt \$gitignore when the root has one', () async {
+  test('new snapshots start without ignores', () async {
     await _file(alice, '.gitignore').writeAsString('/skip/\n');
+    await _file(alice, 'skip/hidden.txt').writeAsString('hidden\n');
     await _file(alice, 'keep.txt').writeAsString('keep\n');
 
     final snapshot = await withEngine(
       (engine) => engine.scanSide(left: true, createIfMissing: true),
     );
 
-    expect(snapshot.ignores.useGitignore, isTrue);
+    expect(snapshot.ignores, isNull);
+    expect(snapshot.current.entries.containsKey('skip'), isTrue);
     expect(snapshot.current.entries['.']!.files.keys, contains('keep.txt'));
-  });
-
-  test('new snapshots use an empty list without .gitignore', () async {
-    await _file(alice, 'keep.txt').writeAsString('keep\n');
-
-    final snapshot = await withEngine(
-      (engine) => engine.scanSide(left: true, createIfMissing: true),
-    );
-
-    expect(snapshot.ignores.useGitignore, isFalse);
-    expect(snapshot.ignores.patterns, isEmpty);
   });
 
   test(
