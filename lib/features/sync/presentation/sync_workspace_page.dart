@@ -40,7 +40,7 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
   String _rightSelection = '';
   String _activePath = '';
   bool _autoLocate = true;
-  SyncAlignment _alignment = SyncAlignment.regular;
+  SyncAlignment _alignment = SyncAlignment.base;
   bool _logExpanded = false;
   bool _initialScanDialogOpen = false;
 
@@ -97,7 +97,7 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
       _rightSelection = '';
       _activePath = '';
       // A one-side alignment is destructive, so never carry it to another pair.
-      _alignment = SyncAlignment.regular;
+      _alignment = SyncAlignment.base;
       final controller = _controller;
       if (controller != null) {
         controller.addListener(_onControllerChanged);
@@ -680,10 +680,9 @@ class _Toolbar extends StatelessWidget {
       ],
       _ToolbarButton(
         key: const ValueKey<String>('sync.check'),
-        tooltip: 'Compare both sides and preview the pending changes',
         icon: HugeIcons.strokeRoundedCheckmarkBadge01,
         label: 'Check',
-        foreground: alignment == SyncAlignment.regular
+        foreground: alignment == SyncAlignment.base
             ? null
             : theme.colors.error,
         onPress: busy ? null : onCheck,
@@ -691,29 +690,23 @@ class _Toolbar extends StatelessWidget {
       const SizedBox(width: 8),
       _ToolbarButton(
         key: const ValueKey<String>('sync.pull'),
-        tooltip: alignment == SyncAlignment.regular
-            ? 'Copy the selected node from the peer to this machine'
-            : 'Not available while aligning to one side',
         icon: HugeIcons.strokeRoundedArrowLeft01,
         label: 'Pull',
-        onPress: canRun && alignment == SyncAlignment.regular ? onPull : null,
+        onPress: canRun && alignment == SyncAlignment.base ? onPull : null,
       ),
       const SizedBox(width: 8),
       _ToolbarButton(
         key: const ValueKey<String>('sync.push'),
-        tooltip: alignment == SyncAlignment.regular
-            ? 'Copy the selected node from this machine to the peer'
-            : 'Not available while aligning to one side',
         icon: HugeIcons.strokeRoundedArrowRight01,
         label: 'Push',
-        onPress: canRun && alignment == SyncAlignment.regular ? onPush : null,
+        onPress: canRun && alignment == SyncAlignment.base ? onPush : null,
       ),
       const SizedBox(width: 8),
       AppButton(
         key: const ValueKey<String>('sync.run'),
         onPress: canRun ? onSync : null,
         // A one-side alignment is destructive, so the action turns solid red.
-        style: alignment == SyncAlignment.regular
+        style: alignment == SyncAlignment.base
             ? null
             : appDangerButtonStyle(context),
         prefix: AppIcon(
@@ -728,7 +721,6 @@ class _Toolbar extends StatelessWidget {
         key: const ValueKey<String>('sync.autoLocate'),
         onPress: onToggleAutoLocate,
         variant: autoLocate ? FButtonVariant.primary : FButtonVariant.outline,
-        tooltip: autoLocate ? 'Auto locate is on' : 'Auto locate is off',
         prefix: AppIcon(
           HugeIcons.strokeRoundedLink01,
           size: 14,
@@ -746,7 +738,6 @@ class _Toolbar extends StatelessWidget {
         key: const ValueKey<String>('sync.refreshBoth'),
         onPress: canRun ? onRefreshBoth : null,
         variant: FButtonVariant.outline,
-        tooltip: 'Refresh the selected folder on both sides',
         prefix: AppIcon(HugeIcons.strokeRoundedRefresh, size: 14),
         child: const Text('Refresh'),
       ),
@@ -807,7 +798,7 @@ class _Toolbar extends StatelessWidget {
                   },
                   hint: 'Alignment',
                   enabled: !busy,
-                  foreground: alignment == SyncAlignment.regular
+                  foreground: alignment == SyncAlignment.base
                       ? null
                       : theme.colors.error,
                 ),
@@ -823,14 +814,12 @@ class _Toolbar extends StatelessWidget {
 class _ToolbarButton extends StatelessWidget {
   const _ToolbarButton({
     super.key,
-    required this.tooltip,
     required this.icon,
     required this.label,
     required this.onPress,
     this.foreground,
   });
 
-  final String tooltip;
   final List<List<dynamic>> icon;
   final String label;
   final VoidCallback? onPress;
@@ -843,7 +832,6 @@ class _ToolbarButton extends StatelessWidget {
     return AppButton(
       onPress: onPress,
       variant: FButtonVariant.outline,
-      tooltip: tooltip,
       prefix: AppIcon(icon, size: 14, color: foreground),
       child: Text(label, style: TextStyle(color: foreground)),
     );

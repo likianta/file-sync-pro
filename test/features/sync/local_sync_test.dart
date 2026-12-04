@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_sync_pro/features/sync/application/sync_backup.dart';
 import 'package:file_sync_pro/features/sync/application/sync_engine.dart';
 import 'package:file_sync_pro/features/sync/data/snapshot_manager.dart';
 import 'package:file_sync_pro/features/sync/domain/sync_cancel.dart';
@@ -498,6 +499,112 @@ void main() {
     expect(await _read(alice, 'right-only.txt'), 'right\n');
     expect(await _read(alice, 'shared.txt'), 'remote\n');
     expect(await _read(alice, 'right-dir/keep.txt'), 'x\n');
+  });
+
+  test('backup archives the side an alignment will change', () async {
+    final deleteMe = _file(alice, 'delete-me.txt')..writeAsStringSync('bye\n');
+    final nested = _file(alice, 'nested/gone.txt')..writeAsStringSync('gone\n');
+    final overwrite = _file(alice, 'overwrite.txt')
+      ..writeAsStringSync('local\n');
+    await deleteMe.setLastModified(DateTime(2020, 1, 2, 3, 4, 5));
+    await nested.setLastModified(DateTime(2020, 1, 2, 3, 4, 6));
+    await overwrite.setLastModified(DateTime(2020, 1, 2, 3, 4, 7));
+
+    await _file(alice, 'keep.txt').writeAsString('same\n');
+    await _file(bob, 'keep.txt').writeAsString('same\n');
+    await _file(bob, 'overwrite.txt').writeAsString('remote\n');
+    await _file(bob, 'new.txt').writeAsString('new\n');
+
+    final backupRoot = p.join(temp.path, 'data', 'conflicts', 'backup-test');
+
+    final report = await withEngine((engine) async {
+      final scanned = await engine.scanBoth(createIfMissing: true);
+      final preview = engine.planFromSnapshots(
+        scanned.a,
+        scanned.b,
+        alignment: SyncAlignment.right,
+      );
+      return SyncBackup.run(
+        preview: preview,
+        store: engine.a.store,
+        alignment: SyncAlignment.right,
+        root: backupRoot,
+        pairName: 'test',
+      );
+    });
+
+    // Two files and the now-empty `nested` directory.
+    expect(report.deleted, 3);
+    expect(report.overwritten, 1);
+    expect(report.missing, 0);
+
+    // Deleted files are gone from the root, overwritten ones stay for now.
+    expect(await _exists(alice, 'delete-me.txt'), isFalse);
+    expect(await _exists(alice, 'nested/gone.txt'), isFalse);
+    expect(await _exists(alice, 'overwrite.txt'), isTrue);
+    expect(await _read(alice, 'keep.txt'), 'same\n');
+
+    expect(
+      await File(p.join(backupRoot, 'tobe_deleted', 'delete-me.txt'))
+          .readAsString(),
+      'bye\n',
+    );
+    expect(
+      await File(p.join(backupRoot, 'tobe_deleted', 'nested', 'gone.txt'))
+          .readAsString(),
+      'gone\n',
+    );
+    expect(
+      await File(p.join(backupRoot, 'tobe_overwritten', 'overwrite.txt'))
+          .readAsString(),
+      'local\n',
+    );
+
+    final deletedMtime = (await File(
+      p.join(backupRoot, 'tobe_deleted', 'delete-me.txt'),
+    ).stat()).modified;
+    expect(
+      deletedMtime.difference(DateTime(2020, 1, 2, 3, 4, 5)).inSeconds.abs(),
+      lessThanOrEqualTo(1),
+    );
+    final overwrittenMtime = (await File(
+      p.join(backupRoot, 'tobe_overwritten', 'overwrite.txt'),
+    ).stat()).modified;
+    expect(
+      overwrittenMtime
+          .difference(DateTime(2020, 1, 2, 3, 4, 7))
+          .inSeconds
+          .abs(),
+      lessThanOrEqualTo(1),
+    );
+
+    final details = jsonDecode(
+      await File(p.join(backupRoot, 'details.json')).readAsString(),
+    ) as Map<String, dynamic>;
+    expect(details['alignment'], 'right');
+    expect(details['summary']['deleteLeft'], 3);
+    expect(details['summary']['updateLeft'], 1);
+    expect(details['summary']['createLeft'], 1);
+    expect(details['symbols']['<-'], 3);
+    expect((details['actions'] as List), hasLength(5));
+
+    // The old snapshot still lists the moved files, so applying the plan
+    // afterwards treats their deletion as a no-op.
+    await withEngine((engine) async {
+      final loaded = await engine.loadSnapshots();
+      final preview = engine.planFromSnapshots(
+        loaded.a.snapshot!,
+        loaded.b.snapshot!,
+        alignment: SyncAlignment.right,
+      );
+      await engine.execute(
+        preview,
+        aSnapshot: loaded.a.snapshot!,
+        bSnapshot: loaded.b.snapshot!,
+      );
+    });
+    expect(await _read(alice, 'new.txt'), 'new\n');
+    expect(await _read(alice, 'overwrite.txt'), 'remote\n');
   });
 
   test('uses the ignores stored in the snapshot', () async {

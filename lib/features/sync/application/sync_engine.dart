@@ -109,11 +109,11 @@ enum SyncDirection {
 
 /// How the two sides are compared.
 ///
-/// [regular] is the three-way comparison against the stored base. The other
+/// [base] is the three-way comparison against the stored base. The other
 /// values mirror one side onto the other, ignoring the base: the target's
 /// extra files are deleted and differing files are overwritten.
 enum SyncAlignment {
-  regular('Regular'),
+  base('Align to base'),
   left('Align to left'),
   right('Align to right');
 
@@ -266,7 +266,7 @@ final class SyncEngine {
     final baseA = aSnapshot.base.toManifest(root: a.id);
     final baseB = bSnapshot.base.toManifest(root: b.id);
     final plan = switch (alignment) {
-      SyncAlignment.regular => SyncPlanner.plan(
+      SyncAlignment.base => SyncPlanner.plan(
         base: baseA,
         baseB: baseB,
         a: aManifest,
