@@ -2,10 +2,12 @@
 /.idea/
 /.venv/
 /build/**
+/data/config/**
 /data/conflicts/*
 /data/snapshots/
 /design/sparkle-inspirations/
 /readme.b64.html
+/run_windows.log
 /refs/
 /test/local_sync_test/
 /tool/*.config.json

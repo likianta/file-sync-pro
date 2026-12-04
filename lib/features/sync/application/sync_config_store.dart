@@ -71,6 +71,7 @@ final class SyncConfigStore extends ChangeNotifier {
     required String host,
     required int port,
     required SyncHostType hostType,
+    String token = '',
     SyncDeviceType type = SyncDeviceType.unknown,
     SyncDeviceType? platform,
   }) {
@@ -78,6 +79,7 @@ final class SyncConfigStore extends ChangeNotifier {
     final entry = SyncDeviceEntry(
       id: id,
       name: _uniqueDeviceName(name, excludingId: id),
+      token: token.trim(),
       type: type,
       platform: platform,
       hostType: hostType,

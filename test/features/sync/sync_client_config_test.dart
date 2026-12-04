@@ -25,13 +25,13 @@ void main() {
 
   test('loads nested device pairs and derives runtime values', () {
     final path = write({
-      'version': 4,
-      'token': 'secret',
+      'version': 5,
       'timeoutSeconds': 42,
       'devices': [
         {
           'id': 'd-phone',
           'name': 'Phone',
+          'token': 'phone-token',
           'type': 'android',
           'model': 'androidPhone',
           'host_type': 'remote',
@@ -57,7 +57,6 @@ void main() {
 
     final config = SyncClientConfig.load(path: path, projectRoot: temp.path);
 
-    expect(config.token, 'secret');
     expect(config.timeoutSeconds, 42);
     expect(config.devices, hasLength(1));
     final device = config.devices.single;
@@ -69,6 +68,7 @@ void main() {
     expect(config.pairs, hasLength(2));
 
     final runtime = config.runtimeFor('d-phone', 'gitbook')!;
+    expect(runtime.token, 'phone-token');
     expect(runtime.pairName, 'gitbook');
     expect(runtime.localRoot, p.normalize(p.join(temp.path, '..', 'gitbook')));
     expect(runtime.remoteUrl, 'http://host:2160/gitbook');
@@ -85,7 +85,6 @@ void main() {
   test('migrates version 3 devices and top-level pairs', () {
     final path = write({
       'version': 3,
-      'token': 'legacy',
       'devices': [
         {
           'id': 'dev-host-2160',
@@ -109,7 +108,6 @@ void main() {
 
     final config = SyncClientConfig.load(path: path, projectRoot: temp.path);
 
-    expect(config.token, 'legacy');
     expect(config.devices, hasLength(1));
     expect(config.devices.single.pairs, hasLength(1));
     final pair = config.pairs.single;
@@ -128,15 +126,15 @@ void main() {
     expect(config.firstRuntime, isNull);
   });
 
-  test('save writes version 4 with nested pairs and round-trips', () async {
+  test('save writes version 5 with nested pairs and round-trips', () async {
     final path = p.join(temp.path, 'tool', 'sync.config.json');
     final config = SyncClientConfig(
-      token: 't',
       timeoutSeconds: 10,
       devices: [
         SyncDeviceEntry(
           id: 'd-box',
           name: 'Windows box',
+          token: 'peer-token',
           host: 'host',
           port: 2160,
           pairs: [
@@ -155,26 +153,27 @@ void main() {
     await config.save(path: path);
     final restored = SyncClientConfig.load(path: path, projectRoot: temp.path);
 
-    expect(restored.token, 't');
     expect(restored.devices.single.name, 'Windows box');
+    expect(restored.devices.single.token, 'peer-token');
+    expect(restored.runtimeForPairId('p-demo')!.token, 'peer-token');
     expect(restored.devices.single.pairs.single.name, 'demo');
     expect(restored.pairs.single.deviceId, 'd-box');
-    expect(restored.pairs.single.localRoot, '/tmp/demo');
+    expect(restored.pairs.single.localRoot, p.normalize('/tmp/demo'));
     expect(restored.pairs.single.remoteRoot, '/demo');
 
     final json = jsonDecode(File(path).readAsStringSync()) as Map;
-    expect(json['version'], 4);
+    expect(json['version'], 5);
     expect(json['devices'], hasLength(1));
     expect(json.containsKey('pairs'), isFalse);
     final device = (json['devices'] as List).single as Map;
+    expect(device['token'], 'peer-token');
     expect(device.containsKey('host_type'), isTrue);
     expect(device['pairs'], hasLength(1));
   });
 
   test('pair names may repeat across devices', () {
     final path = write({
-      'version': 4,
-      'token': '',
+      'version': 5,
       'devices': [
         {
           'id': 'd-one',

@@ -361,7 +361,11 @@ final class _SyncOptions {
           ? entry.localRoot
           : _resolvePath(projectRoot, _expandUser(localArg)),
       remoteUrl: remoteArg ?? runtime.remoteUrl,
-      token: tokenArg ?? client.token,
+      token:
+          tokenArg ??
+          Platform.environment['FILE_SYNC_TOKEN'] ??
+          client.deviceById(entry.deviceId)?.token.trim() ??
+          '',
       conflictRoot: p.join(
         projectRoot,
         'data',

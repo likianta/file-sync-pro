@@ -1,11 +1,11 @@
 {
-  "version": 4,
-  "token": "PASTE_A_SHARED_TOKEN",
+  "version": 5,
   "timeoutSeconds": 300,
   "devices": [
     {
       "id": "d-xxxxxxxx",
       "name": "Peer device",
+      "token": "PASTE_THE_PEER_TOKEN",
       "type": "android",
       "model": "androidPhone",
       "host_type": "remote",

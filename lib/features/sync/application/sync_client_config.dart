@@ -1,14 +1,14 @@
 /// Multi-pair client configuration.
 ///
-/// Version 4 layout:
+/// Version 5 layout:
 /// {
-///   "version": 4,
-///   "token": "...",
+///   "version": 5,
 ///   "timeoutSeconds": 300,
 ///   "devices": [
 ///     {
 ///       "id": "d-...",
 ///       "name": "OnePlus 11",
+///       "token": "...",
 ///       "type": "android",
 ///       "model": "androidPhone",
 ///       "host_type": "remote",
@@ -92,6 +92,7 @@ final class SyncDeviceEntry {
   SyncDeviceEntry({
     required this.id,
     required this.name,
+    this.token = '',
     this.type = SyncDeviceType.unknown,
     this.platform,
     this.hostType = SyncHostType.remote,
@@ -107,6 +108,10 @@ final class SyncDeviceEntry {
   /// Unique and immutable. Format: `d-<[a-z0-9]+>`.
   final String id;
   final String name;
+
+  /// Access token the peer expects on inbound requests. Empty falls back to
+  /// the config-wide [SyncClientConfig.token].
+  final String token;
 
   /// Declared fallback used while the peer has not been probed yet.
   final SyncDeviceType type;
@@ -156,6 +161,7 @@ final class SyncDeviceEntry {
   SyncDeviceEntry copyWith({
     String? id,
     String? name,
+    String? token,
     SyncDeviceType? type,
     SyncDeviceType? platform,
     SyncHostType? hostType,
@@ -167,6 +173,7 @@ final class SyncDeviceEntry {
     return SyncDeviceEntry(
       id: id ?? this.id,
       name: name ?? this.name,
+      token: token ?? this.token,
       type: type ?? this.type,
       platform: platform ?? this.platform,
       hostType: hostType ?? this.hostType,
@@ -181,6 +188,7 @@ final class SyncDeviceEntry {
     return {
       'id': id,
       'name': name,
+      if (token.isNotEmpty) 'token': token,
       'type': type.id,
       if (platform != null) 'platform': platform!.id,
       'host_type': hostType.id,
@@ -227,6 +235,7 @@ final class SyncDeviceEntry {
     }
     return SyncDeviceEntry(
       id: id,
+      token: (json['token'] as String?)?.trim() ?? '',
       name: (json['name'] as String?)?.trim().isNotEmpty == true
           ? (json['name'] as String).trim()
           : (host.isEmpty ? 'Device' : host),
@@ -326,18 +335,16 @@ final class SyncPairEntry {
 
 final class SyncClientConfig {
   SyncClientConfig({
-    required this.token,
     required this.timeoutSeconds,
     required List<SyncDeviceEntry> devices,
     this.projectRoot = '',
   }) : devices = List.of(devices);
 
-  String token;
   int timeoutSeconds;
   final List<SyncDeviceEntry> devices;
   final String projectRoot;
 
-  static const schemaVersion = 4;
+  static const schemaVersion = 5;
 
   static SyncClientConfig load({
     required String path,
@@ -354,10 +361,6 @@ final class SyncClientConfig {
       throw FormatException('Config must be a JSON object: $path');
     }
     final json = decoded.cast<String, Object?>();
-    final token =
-        Platform.environment['FILE_SYNC_TOKEN'] ??
-        json['token'] as String? ??
-        '';
     final timeoutSeconds = (json['timeoutSeconds'] as num?)?.toInt() ?? 300;
 
     final devices = <SyncDeviceEntry>[];
@@ -402,7 +405,6 @@ final class SyncClientConfig {
 
     _ensurePairState(devices);
     return SyncClientConfig(
-      token: token,
       timeoutSeconds: timeoutSeconds,
       devices: devices,
       projectRoot: projectRoot,
@@ -411,7 +413,6 @@ final class SyncClientConfig {
 
   static SyncClientConfig empty() {
     return SyncClientConfig(
-      token: Platform.environment['FILE_SYNC_TOKEN'] ?? '',
       timeoutSeconds: 300,
       devices: const [],
       projectRoot: Directory.current.path,
@@ -447,7 +448,6 @@ final class SyncClientConfig {
 
     final data = <String, Object?>{
       'version': schemaVersion,
-      'token': token,
       'timeoutSeconds': timeoutSeconds,
       'devices': [for (final device in devices) device.toJson()],
     };
@@ -514,7 +514,7 @@ final class SyncClientConfig {
       pairId: pair.id,
       localRoot: pair.localRoot,
       remoteUrl: pair.remoteUrlFor(device),
-      token: token,
+      token: device.token.trim(),
       conflictRoot: p.join(root, 'data', 'conflicts', device.id, pair.id),
       timeoutSeconds: timeoutSeconds,
     );

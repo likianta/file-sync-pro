@@ -28,9 +28,20 @@ class _DeviceAdvancedDialog extends StatefulWidget {
 
 class _DeviceAdvancedDialogState extends State<_DeviceAdvancedDialog> {
   late SyncDeviceType _type = widget.device.type;
+  late final TextEditingController _token = TextEditingController(
+    text: widget.device.token,
+  );
+
+  @override
+  void dispose() {
+    _token.dispose();
+    super.dispose();
+  }
 
   void _save() {
-    widget.store.updateDevice(widget.device.copyWith(type: _type));
+    widget.store.updateDevice(
+      widget.device.copyWith(type: _type, token: _token.text.trim()),
+    );
     Navigator.of(context).pop();
   }
 
@@ -101,8 +112,9 @@ class _DeviceAdvancedDialogState extends State<_DeviceAdvancedDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Device name and address are edited on the card. These fields '
-                'are only used when the peer cannot be probed.',
+                'Device name and address are edited on the card. The type is '
+                'only a fallback; the access token is required when the peer '
+                'enforces one.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -122,6 +134,16 @@ class _DeviceAdvancedDialogState extends State<_DeviceAdvancedDialog> {
                   if (value == null) return;
                   setState(() => _type = value);
                 },
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                key: const ValueKey<String>('devices.advanced.token'),
+                controller: _token,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Access token',
+                  helperText: 'Used for reachability checks and syncing.',
+                ),
               ),
               const SizedBox(height: 14),
               _ReadOnlyField(label: 'Device id', value: device.id),

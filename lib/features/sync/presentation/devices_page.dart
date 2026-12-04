@@ -33,6 +33,7 @@ class _DevicesPageState extends State<DevicesPage> {
       host: result.host,
       port: result.port,
       hostType: result.hostType,
+      token: result.token,
       type: result.platform ?? SyncDeviceType.unknown,
       platform: result.platform,
     );
@@ -315,7 +316,7 @@ class _DeviceCardState extends State<_DeviceCard> {
     });
     final transport = HttpTransport(
       baseUrl: 'http://$address',
-      token: widget.store.config.token,
+      token: _latestDevice.token.trim(),
       timeout: const Duration(seconds: 10),
     );
     try {
@@ -391,7 +392,7 @@ class _DeviceCardState extends State<_DeviceCard> {
       context: context,
       projectRoot: widget.store.projectRoot,
       device: device,
-      token: widget.store.config.token,
+      token: device.token.trim(),
     );
     if (result == null || !mounted) return;
     if (widget.store.config
@@ -409,7 +410,7 @@ class _DeviceCardState extends State<_DeviceCard> {
       context: context,
       projectRoot: widget.store.projectRoot,
       device: device,
-      token: widget.store.config.token,
+      token: device.token.trim(),
       entry: pair,
     );
     if (result == null || !mounted) return;

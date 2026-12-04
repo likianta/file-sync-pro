@@ -9,6 +9,7 @@ final class DeviceEditorResult {
     required this.host,
     required this.port,
     required this.hostType,
+    this.token = '',
     this.platform,
   });
 
@@ -16,6 +17,9 @@ final class DeviceEditorResult {
   final String host;
   final int port;
   final SyncHostType hostType;
+
+  /// Access token the peer requires; stored per device.
+  final String token;
 
   /// Platform reported by the peer while detecting access, if any.
   final SyncDeviceType? platform;
@@ -143,6 +147,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
         host: host,
         port: port,
         hostType: hostType,
+        token: _token.text.trim(),
         platform: _platform,
       ),
     );
@@ -186,7 +191,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Enter the peer device address and shared token. "Detect '
+                'Enter the peer device address and its access token. "Detect '
                 'access" verifies the connection and lists its mounts.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -227,7 +232,8 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
                 controller: _token,
                 obscureText: true,
                 decoration: const InputDecoration(
-                  labelText: 'Secret token',
+                  labelText: 'Access token',
+                  helperText: 'The token shown on the peer device.',
                   hintText: '24a3f252df3f151002dd7261036bbbcb54c3efbf214ad04d',
                 ),
               ),
