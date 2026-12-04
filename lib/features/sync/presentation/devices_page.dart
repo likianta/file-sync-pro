@@ -76,7 +76,7 @@ class _DevicesPageState extends State<DevicesPage> {
                   'checked on demand before pairing or syncing.',
               icon: HugeIcons.strokeRoundedComputer,
               actions: [
-                FButton(
+                AppButton(
                   key: const ValueKey<String>('devices.add'),
                   onPress: _openAddDeviceDialog,
                   variant: FButtonVariant.outline,
@@ -115,12 +115,13 @@ class _DevicesPageState extends State<DevicesPage> {
                             cardWidth: cardWidth,
                             children: [
                               for (final device in devices)
-                                _DeviceCard(
+                                _DeviceCardSlot(
                                   key: ValueKey<String>(
                                     'devices.card.${device.id}',
                                   ),
                                   store: widget.store,
                                   device: device,
+                                  cardWidth: cardWidth,
                                 ),
                             ],
                           ),
@@ -135,11 +136,62 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 }
 
-class _DeviceCard extends StatefulWidget {
-  const _DeviceCard({super.key, required this.store, required this.device});
+/// A drop target that highlights while another device card is dragged over it.
+class _DeviceCardSlot extends StatelessWidget {
+  const _DeviceCardSlot({
+    super.key,
+    required this.store,
+    required this.device,
+    required this.cardWidth,
+  });
 
   final SyncConfigStore store;
   final SyncDeviceEntry device;
+  final double cardWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = FTheme.of(context);
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (details) => details.data != device.id,
+      onAcceptWithDetails: (details) =>
+          store.moveDevice(details.data, device.id),
+      builder: (context, candidates, rejected) {
+        final active = candidates.isNotEmpty;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          decoration: BoxDecoration(
+            borderRadius: theme.style.borderRadius.md,
+            boxShadow: [
+              if (active)
+                BoxShadow(
+                  color: theme.colors.primary.withValues(alpha: 0.5),
+                  blurRadius: 0,
+                  spreadRadius: 2,
+                ),
+            ],
+          ),
+          child: _DeviceCard(
+            store: store,
+            device: device,
+            cardWidth: cardWidth,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _DeviceCard extends StatefulWidget {
+  const _DeviceCard({
+    required this.store,
+    required this.device,
+    required this.cardWidth,
+  });
+
+  final SyncConfigStore store;
+  final SyncDeviceEntry device;
+  final double cardWidth;
 
   @override
   State<_DeviceCard> createState() => _DeviceCardState();
@@ -426,11 +478,11 @@ class _DeviceCardState extends State<_DeviceCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  width: 30,
-                  height: 30,
+                  width: 32,
+                  height: 32,
                   decoration: BoxDecoration(
                     color: theme.colors.primary.withValues(alpha: 0.1),
                     borderRadius: theme.style.borderRadius.xs,
@@ -438,23 +490,23 @@ class _DeviceCardState extends State<_DeviceCard> {
                   child: Center(
                     child: AppIcon(
                       HugeIcons.strokeRoundedComputer,
-                      size: 16,
+                      size: 17,
                       color: theme.colors.primary,
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
                 Expanded(
                   child: FTextField(
                     key: ValueKey<String>('devices.name.${device.id}'),
                     control: FTextFieldControl.managed(controller: _name),
                     focusNode: _nameFocus,
-                    size: FTextFieldSizeVariant.sm,
+                    size: appFieldSize,
                     hint: 'Device name',
                     onSubmit: (_) => _commitName(),
                   ),
                 ),
-                const SizedBox(width: 2),
+                const SizedBox(width: 4),
                 _IconAction(
                   key: ValueKey<String>('devices.advanced.${device.id}'),
                   tooltip: 'Advanced settings',
@@ -463,16 +515,16 @@ class _DeviceCardState extends State<_DeviceCard> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
                   child: FTextField(
                     key: ValueKey<String>('devices.address.${device.id}'),
                     control: FTextFieldControl.managed(controller: _address),
                     focusNode: _addressFocus,
-                    size: FTextFieldSizeVariant.sm,
+                    size: appFieldSize,
                     keyboardType: TextInputType.url,
                     hint: 'host:port',
                     onSubmit: (_) => _commitAddress(),
@@ -501,17 +553,11 @@ class _DeviceCardState extends State<_DeviceCard> {
                       ],
                     ),
                   ],
-                  builder: (context, controller, child) => FTooltip(
-                    tipBuilder: (context, _) => const Text('Recent addresses'),
-                    child: FButton.icon(
-                      onPress: () => controller.toggle(),
-                      variant: FButtonVariant.ghost,
-                      size: FButtonSizeVariant.xs,
-                      child: AppIcon(
-                        HugeIcons.strokeRoundedUnfoldMore,
-                        size: 15,
-                      ),
-                    ),
+                  builder: (context, controller, child) => AppIconButton(
+                    onPress: controller.toggle,
+                    tooltip: 'Recent addresses',
+                    icon: HugeIcons.strokeRoundedUnfoldMore,
+                    iconSize: 15,
                   ),
                 ),
                 const SizedBox(width: 2),
@@ -592,23 +638,90 @@ class _DeviceCardState extends State<_DeviceCard> {
                     onDelete: () => _deletePair(pair),
                   ),
                 ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FButton(
-                key: ValueKey<String>('devices.pair.add.${device.id}'),
-                onPress: _addPair,
-                variant: FButtonVariant.ghost,
-                size: FButtonSizeVariant.xs,
-                prefix: AppIcon(
-                  HugeIcons.strokeRoundedAdd01,
-                  size: 13,
-                  color: theme.colors.primary,
+            Row(
+              children: [
+                AppButton(
+                  key: ValueKey<String>('devices.pair.add.${device.id}'),
+                  onPress: _addPair,
+                  variant: FButtonVariant.ghost,
+                  mainAxisSize: MainAxisSize.min,
+                  prefix: AppIcon(
+                    HugeIcons.strokeRoundedAdd01,
+                    size: 14,
+                    color: theme.colors.primary,
+                  ),
+                  child: const Text('Add pair'),
                 ),
-                child: const Text('Add pair'),
+                const Spacer(),
+                _buildDragHandle(context, theme),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDragHandle(BuildContext context, FThemeData theme) {
+    final handle = SizedBox(
+      width: 32,
+      height: 32,
+      child: Center(
+        child: AppIcon(
+          HugeIcons.strokeRoundedDragDropVertical,
+          size: 18,
+          color: theme.colors.mutedForeground,
+        ),
+      ),
+    );
+    final feedback = Container(
+      width: widget.cardWidth,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.colors.card,
+        borderRadius: theme.style.borderRadius.sm,
+        border: Border.all(color: theme.colors.primary),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x33000000),
+            blurRadius: 16,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: DefaultTextStyle(
+        style: theme.typography.body.sm.copyWith(
+          color: theme.colors.foreground,
+          fontWeight: FontWeight.w600,
+        ),
+        child: Row(
+          children: [
+            AppIcon(
+              HugeIcons.strokeRoundedComputer,
+              size: 16,
+              color: theme.colors.primary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _device.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
         ),
+      ),
+    );
+
+    return FTooltip(
+      tipBuilder: (context, _) => const Text('Long press and drag to reorder'),
+      child: LongPressDraggable<String>(
+        data: _device.id,
+        delay: const Duration(milliseconds: 200),
+        feedback: feedback,
+        childWhenDragging: Opacity(opacity: 0.35, child: handle),
+        child: MouseRegion(cursor: SystemMouseCursors.grab, child: handle),
       ),
     );
   }
@@ -638,14 +751,12 @@ class _IconAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FTooltip(
-      tipBuilder: (context, _) => Text(tooltip),
-      child: FButton.icon(
-        onPress: onPress,
-        variant: FButtonVariant.ghost,
-        size: FButtonSizeVariant.xs,
-        child: AppIcon(icon, size: 15, color: color),
-      ),
+    return AppIconButton(
+      onPress: onPress,
+      tooltip: tooltip,
+      icon: icon,
+      iconSize: 16,
+      color: color,
     );
   }
 }
@@ -721,9 +832,10 @@ class _EmptyDevices extends StatelessWidget {
       icon: HugeIcons.strokeRoundedComputer,
       title: 'No peer devices yet',
       message: 'Add a device to describe the peer and the mounts it shares.',
-      action: FButton(
+      action: AppButton(
         key: const ValueKey<String>('devices.emptyAdd'),
         onPress: onAdd,
+        mainAxisSize: MainAxisSize.min,
         prefix: AppIcon(
           HugeIcons.strokeRoundedAdd01,
           size: 14,
@@ -767,13 +879,13 @@ Future<bool> _confirm(
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                FButton(
+                AppButton(
                   onPress: () => Navigator.of(context).pop(false),
                   variant: FButtonVariant.ghost,
                   child: const Text('Cancel'),
                 ),
                 const SizedBox(width: 8),
-                FButton(
+                AppButton(
                   key: confirmKey,
                   onPress: () => Navigator.of(context).pop(true),
                   variant: FButtonVariant.destructive,

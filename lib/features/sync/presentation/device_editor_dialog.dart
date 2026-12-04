@@ -211,6 +211,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
                 controller: _name,
                 onChange: (_) => setState(() {}),
               ),
+              size: appFieldSize,
               autofocus: true,
               label: const Text('Device name'),
               hint: "Likianta's Windows Computer in Office",
@@ -228,6 +229,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
                   });
                 },
               ),
+              size: appFieldSize,
               label: const Text('Address'),
               hint: '47.102.108.149:2160',
               error: _addressError == null ? null : Text(_addressError!),
@@ -236,6 +238,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
             FTextField(
               key: const ValueKey<String>('device.token'),
               control: FTextFieldControl.managed(controller: _token),
+              size: appFieldSize,
               obscureText: true,
               label: const Text('Access token'),
               hint: '24a3f252df3f151002dd7261036bbbcb54c3efbf214ad04d',
@@ -319,7 +322,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
             const SizedBox(height: 20),
             Row(
               children: [
-                FButton(
+                AppButton(
                   key: const ValueKey<String>('device.detect'),
                   onPress: _detecting ? null : _detectAccess,
                   variant: FButtonVariant.outline,
@@ -331,14 +334,14 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
                   child: Text(_detecting ? 'Detecting...' : 'Detect access'),
                 ),
                 const Spacer(),
-                FButton(
+                AppButton(
                   key: const ValueKey<String>('device.cancel'),
                   onPress: () => Navigator.of(context).pop(),
                   variant: FButtonVariant.ghost,
                   child: const Text('Cancel'),
                 ),
                 const SizedBox(width: 8),
-                FButton(
+                AppButton(
                   key: const ValueKey<String>('device.confirm'),
                   onPress: _canConfirm ? _confirm : null,
                   child: const Text('Add device'),

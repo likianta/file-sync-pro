@@ -334,14 +334,11 @@ class _HeaderAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FTooltip(
-      tipBuilder: (context, _) => Text(tooltip),
-      child: FButton.icon(
-        onPress: onPress,
-        variant: FButtonVariant.ghost,
-        size: FButtonSizeVariant.xs,
-        child: AppIcon(icon, size: 15),
-      ),
+    return AppIconButton(
+      onPress: onPress,
+      tooltip: tooltip,
+      icon: icon,
+      iconSize: 15,
     );
   }
 }

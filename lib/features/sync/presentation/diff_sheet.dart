@@ -87,14 +87,11 @@ class _DiffSheetBody extends StatelessWidget {
                     size: FCircularProgressSizeVariant.xs,
                   ),
                 ),
-              FTooltip(
-                tipBuilder: (context, _) => const Text('Close'),
-                child: FButton.icon(
-                  onPress: () => Navigator.of(context).pop(),
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.xs,
-                  child: AppIcon(HugeIcons.strokeRoundedCancel01, size: 15),
-                ),
+              AppIconButton(
+                onPress: () => Navigator.of(context).pop(),
+                tooltip: 'Close',
+                icon: HugeIcons.strokeRoundedCancel01,
+                iconSize: 16,
               ),
             ],
           ),

@@ -69,16 +69,24 @@ class _PairEditorDialog extends StatefulWidget {
 class _PairEditorDialogState extends State<_PairEditorDialog> {
   final TextEditingController _name = TextEditingController();
   final TextEditingController _localRoot = TextEditingController();
+  final TextEditingController _remoteMount = TextEditingController();
+  final TextEditingController _remoteSubfolder = TextEditingController();
   final TextEditingController _ignores = TextEditingController();
   final FocusNode _localRootFocus = FocusNode();
+  final FocusNode _subfolderFocus = FocusNode();
 
   List<String> _mounts = const [];
   bool _loadingMounts = false;
   String? _mountError;
 
-  /// Remote root of the selected peer folder, e.g. `/asa-gui`.
+  /// Remote mount of the selected peer folder, e.g. `/pictures`.
   String _selectedRoot = '';
   bool _nameTouched = false;
+
+  bool _remoteSplitApplied = false;
+  bool _checkingSubfolder = false;
+  bool? _subfolderExists;
+  String? _subfolderError;
 
   bool _loadingIgnores = false;
   bool _saving = false;
@@ -98,6 +106,7 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
       _name.text = entry.name;
       _localRoot.text = entry.localRoot;
       _selectedRoot = entry.remoteRoot;
+      _remoteMount.text = entry.remoteRoot;
       _nameTouched = true;
     } else {
       final defaultLocal = p.normalize(
@@ -111,6 +120,12 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
         _loadIgnores();
       }
     });
+    _subfolderFocus.addListener(() {
+      if (!_subfolderFocus.hasFocus) {
+        _normalizeSubfolder();
+        _loadIgnores();
+      }
+    });
     _fetchMounts();
     _loadIgnores();
   }
@@ -120,8 +135,11 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
     _disposed = true;
     _name.dispose();
     _localRoot.dispose();
+    _remoteMount.dispose();
+    _remoteSubfolder.dispose();
     _ignores.dispose();
     _localRootFocus.dispose();
+    _subfolderFocus.dispose();
     super.dispose();
   }
 
@@ -139,10 +157,20 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
       final json = await transport.getJson('');
       final mounts = json['mounts'];
       if (!mounted) return;
+      final names = mounts is List
+          ? mounts.whereType<String>().toList(growable: false)
+          : const <String>[];
       setState(() {
-        _mounts = mounts is List
-            ? mounts.whereType<String>().toList(growable: false)
-            : const [];
+        _mounts = names;
+        if (!_remoteSplitApplied && widget.entry != null) {
+          _remoteSplitApplied = true;
+          final mount = _mountFor(_selectedRoot, names);
+          if (mount != null) {
+            _remoteSubfolder.text = _subfolderOf(_selectedRoot, mount);
+            _selectedRoot = mount;
+            _remoteMount.text = mount;
+          }
+        }
       });
     } catch (error) {
       if (!mounted) return;
@@ -171,11 +199,99 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
     return nodes;
   }
 
+  static String? _mountFor(String remoteRoot, List<String> mounts) {
+    String? best;
+    for (final mount in mounts) {
+      final root = '/$mount';
+      if (remoteRoot == root || remoteRoot.startsWith('$root/')) {
+        if (best == null || root.length > best.length) best = root;
+      }
+    }
+    return best;
+  }
+
+  static String _subfolderOf(String remoteRoot, String mountRoot) {
+    if (remoteRoot.length <= mountRoot.length) return '';
+    return remoteRoot.substring(mountRoot.length + 1);
+  }
+
+  String get _subfolderNormalized {
+    final value = _remoteSubfolder.text
+        .trim()
+        .replaceAll(r'\', '/')
+        .replaceAll(RegExp(r'^/+'), '')
+        .replaceAll(RegExp(r'/+$'), '');
+    return value
+        .split('/')
+        .where((segment) => segment.isNotEmpty && segment != '.')
+        .join('/');
+  }
+
+  String get _effectiveRemoteRoot {
+    if (_selectedRoot.isEmpty) return '';
+    final subfolder = _subfolderNormalized;
+    return subfolder.isEmpty ? _selectedRoot : '$_selectedRoot/$subfolder';
+  }
+
+  void _normalizeSubfolder() {
+    final normalized = _subfolderNormalized;
+    if (_remoteSubfolder.text == normalized) return;
+    setState(() => _remoteSubfolder.text = normalized);
+  }
+
+  Future<void> _checkSubfolder() async {
+    final subfolder = _subfolderNormalized;
+    if (_selectedRoot.isEmpty || subfolder.isEmpty || _checkingSubfolder) {
+      return;
+    }
+    setState(() {
+      _checkingSubfolder = true;
+      _subfolderExists = null;
+      _subfolderError = null;
+    });
+    final transport = HttpTransport(
+      baseUrl: widget.device.baseUrl,
+      token: widget.token,
+      timeout: const Duration(seconds: 15),
+    );
+    try {
+      final json = await transport.getJson(
+        '$_selectedRoot/stat',
+        query: {'path': subfolder},
+      );
+      if (!mounted) return;
+      final exists = json['kind'] == 'dir';
+      setState(() {
+        _subfolderExists = exists;
+        _subfolderError = exists
+            ? null
+            : 'The remote subfolder does not exist or is not a directory.';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _subfolderExists = false;
+        _subfolderError = error is RemoteException && error.statusCode == 404
+            ? 'The remote subfolder was not found.'
+            : error is RemoteException
+            ? '${error.statusCode}: ${error.message}'
+            : error.toString();
+      });
+    } finally {
+      await transport.close();
+      if (mounted) setState(() => _checkingSubfolder = false);
+    }
+  }
+
   void _selectNode(_PeerNode node) {
     if (_selectedRoot == node.root) return;
     final label = p.posix.basename(node.root);
     setState(() {
       _selectedRoot = node.root;
+      _remoteMount.text = node.root;
+      _remoteSubfolder.clear();
+      _subfolderExists = null;
+      _subfolderError = null;
       if (!_nameTouched || _name.text.trim().isEmpty) {
         _name.text = label;
       }
@@ -213,11 +329,12 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
       _loadingIgnores = true;
       _ignoresWarning = null;
     });
+    final remoteRoot = _effectiveRemoteRoot;
     final store = PairIgnoresStore(
       localRoot: p.normalize(localRoot),
-      remoteUrl: _selectedRoot.isEmpty
+      remoteUrl: remoteRoot.isEmpty
           ? ''
-          : '${widget.device.baseUrl}$_selectedRoot',
+          : '${widget.device.baseUrl}$remoteRoot',
       token: widget.token,
       pairName: _name.text.trim().isEmpty ? 'pair' : _name.text.trim(),
     );
@@ -299,7 +416,7 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
       name: _name.text.trim(),
       deviceId: widget.device.id,
       localRoot: p.normalize(_localRoot.text.trim()),
-      remoteRoot: _selectedRoot,
+      remoteRoot: _effectiveRemoteRoot,
     );
   }
 
@@ -399,6 +516,7 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                       setState(() {});
                     },
                   ),
+                  size: appFieldSize,
                   label: const Text('Pair name'),
                   hint: 'asa-gui',
                   description: const Text(
@@ -407,7 +525,7 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                 ),
                 const SizedBox(height: 14),
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Expanded(
                       child: FTextField(
@@ -417,26 +535,108 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                           onChange: (_) => setState(() {}),
                         ),
                         focusNode: _localRootFocus,
+                        size: appFieldSize,
                         label: const Text('Local folder'),
                         onSubmit: (_) => _loadIgnores(),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: FButton(
-                        key: const ValueKey<String>('sync.pair.browseLocal'),
-                        onPress: _browseLocalRoot,
-                        variant: FButtonVariant.outline,
-                        prefix: AppIcon(
-                          HugeIcons.strokeRoundedFolderOpen,
-                          size: 14,
-                        ),
-                        child: const Text('Browse'),
+                    AppButton(
+                      key: const ValueKey<String>('sync.pair.browseLocal'),
+                      onPress: _browseLocalRoot,
+                      variant: FButtonVariant.outline,
+                      mainAxisSize: MainAxisSize.min,
+                      prefix: AppIcon(
+                        HugeIcons.strokeRoundedFolderOpen,
+                        size: 14,
                       ),
+                      child: const Text('Browse'),
                     ),
                   ],
                 ),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: FTextField(
+                        key: const ValueKey<String>('sync.pair.remoteRoot'),
+                        control: FTextFieldControl.managed(
+                          controller: _remoteMount,
+                        ),
+                        readOnly: true,
+                        size: appFieldSize,
+                        label: const Text('Remote folder'),
+                        hint: 'Select a peer folder',
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FTextField(
+                        key: const ValueKey<String>(
+                          'sync.pair.remoteSubfolder',
+                        ),
+                        control: FTextFieldControl.managed(
+                          controller: _remoteSubfolder,
+                          onChange: (_) => setState(() {
+                            _subfolderExists = null;
+                            _subfolderError = null;
+                          }),
+                        ),
+                        focusNode: _subfolderFocus,
+                        enabled: _selectedRoot.isNotEmpty,
+                        size: appFieldSize,
+                        label: const Text('Subfolder (optional)'),
+                        hint: '收集',
+                        onSubmit: (_) {
+                          _normalizeSubfolder();
+                          _checkSubfolder();
+                          _loadIgnores();
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AppIconButton(
+                      key: const ValueKey<String>('sync.pair.checkSubfolder'),
+                      onPress:
+                          _selectedRoot.isNotEmpty &&
+                              _subfolderNormalized.isNotEmpty &&
+                              !_checkingSubfolder
+                          ? _checkSubfolder
+                          : null,
+                      tooltip: 'Check the remote subfolder exists',
+                      icon: _checkingSubfolder
+                          ? HugeIcons.strokeRoundedLoading03
+                          : _subfolderExists == true
+                          ? HugeIcons.strokeRoundedCheckmarkCircle02
+                          : _subfolderExists == false
+                          ? HugeIcons.strokeRoundedAlertCircle
+                          : HugeIcons.strokeRoundedLink01,
+                      color: _subfolderExists == true
+                          ? const Color(0xFF2EA121)
+                          : _subfolderExists == false
+                          ? theme.colors.error
+                          : null,
+                    ),
+                  ],
+                ),
+                if (_subfolderError != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _subfolderError!,
+                    style: theme.typography.body.xs2.copyWith(
+                      color: theme.colors.error,
+                    ),
+                  ),
+                ] else if (_subfolderExists == true) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Subfolder exists on the peer.',
+                    style: theme.typography.body.xs2.copyWith(
+                      color: const Color(0xFF2EA121),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 Row(
                   children: [
@@ -452,44 +652,57 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                         size: FCircularProgressSizeVariant.xs,
                       ),
                     ],
-                    const Spacer(),
-                    if (_ignoresSource != null) ...[
-                      FBadge(
-                        key: const ValueKey<String>('sync.pair.ignores.side'),
-                        variant: _ignoresSource == IgnoresSource.local
-                            ? FBadgeVariant.primary
-                            : FBadgeVariant.secondary,
-                        child: Text(
-                          _ignoresSource == IgnoresSource.local
-                              ? 'Local'
-                              : 'Remote',
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    FBadge(
-                      key: const ValueKey<String>('sync.pair.ignores.form'),
-                      variant: FBadgeVariant.outline,
-                      child: Text(
-                        _ignoresForm == IgnoresForm.gitignore
-                            ? 'Gitignore'
-                            : 'BuiltinList',
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    FButton(
-                      key: const ValueKey<String>(
-                        'sync.pair.ignores.switchForm',
-                      ),
-                      onPress: _canSave && !_saving && !_loadingIgnores
-                          ? _saveAsOtherForm
-                          : null,
-                      variant: FButtonVariant.ghost,
-                      size: FButtonSizeVariant.xs,
-                      child: Text(
-                        _ignoresForm == IgnoresForm.gitignore
-                            ? 'Save as builtin list'
-                            : 'Save as .gitignore',
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          if (_ignoresSource != null)
+                            FBadge(
+                              key: const ValueKey<String>(
+                                'sync.pair.ignores.side',
+                              ),
+                              variant: _ignoresSource == IgnoresSource.local
+                                  ? FBadgeVariant.primary
+                                  : FBadgeVariant.secondary,
+                              child: Text(
+                                _ignoresSource == IgnoresSource.local
+                                    ? 'Local'
+                                    : 'Remote',
+                              ),
+                            ),
+                          FBadge(
+                            key: const ValueKey<String>(
+                              'sync.pair.ignores.form',
+                            ),
+                            variant: FBadgeVariant.outline,
+                            child: Text(
+                              _ignoresForm == IgnoresForm.gitignore
+                                  ? 'Gitignore'
+                                  : 'BuiltinList',
+                            ),
+                          ),
+                          AppButton(
+                            key: const ValueKey<String>(
+                              'sync.pair.ignores.switchForm',
+                            ),
+                            onPress: _canSave && !_saving && !_loadingIgnores
+                                ? _saveAsOtherForm
+                                : null,
+                            variant: FButtonVariant.ghost,
+                            mainAxisSize: MainAxisSize.min,
+                            tooltip:
+                                'Rewrite the rules in the other storage form',
+                            child: Text(
+                              _ignoresForm == IgnoresForm.gitignore
+                                  ? 'Save as list'
+                                  : 'Save as .gitignore',
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -499,8 +712,10 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                   key: const ValueKey<String>('sync.pair.ignores'),
                   control: FTextFieldControl.managed(controller: _ignores),
                   enabled: !_loadingIgnores && !_saving,
+                  size: appFieldSize,
                   minLines: 4,
                   maxLines: 6,
+                  style: appMonoFieldStyle(context, size: 12),
                   label: const Text('Patterns'),
                   hint: '/node_modules/\n*.tmp',
                   description: Text(
@@ -528,7 +743,7 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                 const SizedBox(height: 10),
                 Text(
                   'Remote URL: ${widget.device.baseUrl}'
-                  '${_selectedRoot.isEmpty ? '/' : _selectedRoot}',
+                  '${_effectiveRemoteRoot.isEmpty ? '/' : _effectiveRemoteRoot}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: appMonoStyle(context, size: 11),
@@ -543,14 +758,14 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              FButton(
+              AppButton(
                 key: const ValueKey<String>('sync.pair.cancel'),
                 onPress: _saving ? null : () => Navigator.of(context).pop(),
                 variant: FButtonVariant.ghost,
                 child: const Text('Cancel'),
               ),
               const SizedBox(width: 8),
-              FButton(
+              AppButton(
                 key: const ValueKey<String>('sync.pair.save'),
                 onPress: _canSave && !_saving ? _save : null,
                 prefix: _saving
@@ -592,17 +807,24 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
                 ),
               ),
             ),
-            FButton.icon(
-              key: const ValueKey<String>('sync.pair.refreshMounts'),
-              onPress: _loadingMounts ? null : _fetchMounts,
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.xs,
-              child: _loadingMounts
-                  ? const FCircularProgress.loader(
-                      size: FCircularProgressSizeVariant.xs,
-                    )
-                  : AppIcon(HugeIcons.strokeRoundedRefresh, size: 15),
-            ),
+            if (_loadingMounts)
+              const SizedBox(
+                width: 32,
+                height: 32,
+                child: Center(
+                  child: FCircularProgress.loader(
+                    size: FCircularProgressSizeVariant.xs,
+                  ),
+                ),
+              )
+            else
+              AppIconButton(
+                key: const ValueKey<String>('sync.pair.refreshMounts'),
+                onPress: _fetchMounts,
+                tooltip: 'Refresh peer folders',
+                icon: HugeIcons.strokeRoundedRefresh,
+                iconSize: 16,
+              ),
           ],
         ),
         if (nodes.isEmpty && !_loadingMounts)

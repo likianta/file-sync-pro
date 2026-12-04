@@ -123,11 +123,13 @@ AppIcon(HugeIcons.strokeRoundedFolder01, size: 16, color: theme.colors.primary)
 
 ### 3.1 按钮
 
+- 统一使用 `AppButton` / `AppIconButton` (定义在 `lib/app/ui.dart`), 不要直接写 `FButton`.
+- 全局按钮高度为 32pt, 水平内边距为 16pt, 图标按钮固定 32x32.
 - Forui 按钮使用 `onPress`, 不是 `onPressed`.
 - `onPress == null` 即为禁用状态.
 - 图标 + 文本使用 `prefix:` + `child:`.
-- 纯图标按钮使用 `FButton.icon`, 图标放在 `child:`.
-- 需要提示时用 `FTooltip` 包裹.
+- 纯图标按钮使用 `AppIconButton`, 通过 `tooltip` 提供说明.
+- 需要提示时由 `AppButton` / `AppIconButton` 的 `tooltip` 参数自动包裹 `FTooltip`.
 
 ### 3.2 文本输入
 
@@ -148,6 +150,8 @@ FTextField(
 - 需要把外部状态作为唯一数据源时用 `FTextFieldControl.lifted`.
 - 失焦提交仍然通过 `FocusNode` 监听实现, 不要依赖 onChanged 立即写盘.
 - 多行输入使用 `minLines` / `maxLines`, 或 `expands: true` 且两者都为 null.
+- 所有输入框和选择器统一使用 `size: appFieldSize` (即 sm), 默认高度为 32pt.
+- 需要等宽字体的输入区域 (例如忽略规则, 冲突编辑) 使用 `style: appMonoFieldStyle(context)`, 不要使用 Material `TextField`.
 
 ### 3.3 下拉选择
 
@@ -218,8 +222,9 @@ FTappable(
 3. 卡片分组统一使用 `AppSection` (标题 + 副标题 + 操作区 + 内容).
 4. 页面外边距: 20; 卡片内边距: 16 到 18; 元素间距: 8 / 12 / 16.
 5. 双栏对比界面使用 `FResizable`, 两个 `FResizableRegion.flex(minFlex: 1)`.
-6. 桌面优先保证信息密度, 但不要低于 30px 的可点击高度.
+6. 桌面优先保证信息密度, 但交互控件统一为 32pt 高; 标签/徽章那一行可以更低.
 7. 响应式断点写在 `LayoutBuilder` 中, 例如同步工具栏在宽度小于 1060 时折成两行.
+8. 设备卡片使用 `LongPressDraggable` + `DragTarget` 实现长按拖拽排序, 拖拽手柄放在 "Add pair" 同一行右侧; 不要引入 Material 的 `ReorderableListView`.
 
 ## 6. 状态与刷新
 
@@ -233,8 +238,9 @@ FTappable(
 1. 在桌面新代码中使用 `Theme.of(context).textTheme` 或 `colorScheme`.
 2. 使用 `Card`, `InkWell`, `Material`, `ListTile`, `TextField`, `DropdownButton`, `IconButton` 等 Material 组件.
 3. 硬编码颜色值, 除非是业务语义色 (例如 diff 的红绿).
-4. 给 `FButton` 传 `onPressed`.
-5. 给 `FTextField` 传 `controller` 或 `onChange`.
+4. 直接使用 `FButton` / `FButton.icon` 绕过全局 32pt 与 16pt 内边距规范.
+5. 给 `FButton` 传 `onPressed`.
+6. 给 `FTextField` 传 `controller` 或 `onChange`.
 6. 使用 `BorderRadius.circular(theme.style.borderRadius.x)`.
 7. 在 `FTappable` 外层再套一层 `InkWell`.
 8. 全量格式化整个 `lib/` 目录, 只格式化本轮修改过的文件.

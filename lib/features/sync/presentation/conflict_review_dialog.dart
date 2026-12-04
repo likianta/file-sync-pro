@@ -357,15 +357,12 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
               ],
             ),
           ),
-          FTooltip(
-            tipBuilder: (context, _) => const Text('Close'),
-            child: FButton.icon(
-              key: const ValueKey<String>('conflicts.close'),
-              onPress: () => Navigator.of(context).pop(),
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.xs,
-              child: AppIcon(HugeIcons.strokeRoundedCancel01, size: 15),
-            ),
+          AppIconButton(
+            key: const ValueKey<String>('conflicts.close'),
+            onPress: () => Navigator.of(context).pop(),
+            tooltip: 'Close',
+            icon: HugeIcons.strokeRoundedCancel01,
+            iconSize: 16,
           ),
         ],
       ),
@@ -479,7 +476,7 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
         Container(height: 1, color: theme.colors.border),
         Padding(
           padding: const EdgeInsets.all(10),
-          child: FButton(
+          child: AppButton(
             key: const ValueKey<String>('conflicts.allResolved'),
             onPress: _processingAll ? null : _allResolved,
             prefix: _processingAll
@@ -528,7 +525,7 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              FButton(
+              AppButton(
                 key: const ValueKey<String>('conflicts.save'),
                 onPress: _saving || _binary || _loading || _processingAll
                     ? null
@@ -545,7 +542,7 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
                 child: const Text('Save'),
               ),
               const SizedBox(width: 6),
-              FButton(
+              AppButton(
                 key: const ValueKey<String>('conflicts.resolve'),
                 onPress:
                     _saving ||
@@ -555,7 +552,6 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
                     ? null
                     : _resolve,
                 variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
                 prefix: AppIcon(
                   _resolved.contains(entry.path)
                       ? HugeIcons.strokeRoundedTick02
@@ -613,7 +609,8 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
                     expands: true,
                     minLines: null,
                     maxLines: null,
-                    size: FTextFieldSizeVariant.sm,
+                    size: appFieldSize,
+                    style: appMonoFieldStyle(context, size: 12),
                     textAlignVertical: TextAlignVertical.top,
                   ),
                 ),
@@ -647,15 +644,12 @@ class _ConflictReviewDialogState extends State<_ConflictReviewDialog> {
           icon: HugeIcons.strokeRoundedGitCompare,
           title: 'Remote version (archived)',
           subtitle: entry.archivedRemotePath ?? 'No remote copy',
-          trailing: FTooltip(
-            tipBuilder: (context, _) => const Text('Copy remote text'),
-            child: FButton.icon(
-              key: const ValueKey<String>('conflicts.copyRemote'),
-              onPress: remote == null ? null : _copyRemote,
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.xs,
-              child: AppIcon(HugeIcons.strokeRoundedCopy01, size: 14),
-            ),
+          trailing: AppIconButton(
+            key: const ValueKey<String>('conflicts.copyRemote'),
+            onPress: remote == null ? null : _copyRemote,
+            tooltip: 'Copy remote text',
+            icon: HugeIcons.strokeRoundedCopy01,
+            iconSize: 15,
           ),
         ),
         Expanded(

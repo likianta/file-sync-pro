@@ -149,14 +149,14 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  FButton(
+                  AppButton(
                     key: const ValueKey<String>('sync.initial_scan.cancel'),
                     onPress: () => Navigator.of(context).pop(false),
                     variant: FButtonVariant.ghost,
                     child: const Text('Cancel'),
                   ),
                   const SizedBox(width: 8),
-                  FButton(
+                  AppButton(
                     key: const ValueKey<String>('sync.initial_scan.confirm'),
                     onPress: () => Navigator.of(context).pop(true),
                     child: const Text('Scan both roots'),
@@ -649,7 +649,7 @@ class _Toolbar extends StatelessWidget {
 
     final actions = <Widget>[
       if (running) ...[
-        FButton(
+        AppButton(
           key: const ValueKey<String>('sync.stop'),
           onPress: onStop,
           variant: FButtonVariant.destructive,
@@ -686,7 +686,7 @@ class _Toolbar extends StatelessWidget {
         onPress: canRun ? onPush : null,
       ),
       const SizedBox(width: 8),
-      FButton(
+      AppButton(
         key: const ValueKey<String>('sync.run'),
         onPress: canRun ? onSync : null,
         prefix: AppIcon(
@@ -786,14 +786,12 @@ class _ToolbarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FTooltip(
-      tipBuilder: (context, _) => Text(tooltip),
-      child: FButton(
-        onPress: onPress,
-        variant: FButtonVariant.outline,
-        prefix: AppIcon(icon, size: 14),
-        child: Text(label),
-      ),
+    return AppButton(
+      onPress: onPress,
+      variant: FButtonVariant.outline,
+      tooltip: tooltip,
+      prefix: AppIcon(icon, size: 14),
+      child: Text(label),
     );
   }
 }
@@ -815,18 +813,13 @@ class _ToolbarIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = FTheme.of(context);
-    return FTooltip(
-      tipBuilder: (context, _) => Text(tooltip),
-      child: FButton.icon(
-        onPress: onPress,
-        variant: selected ? FButtonVariant.secondary : FButtonVariant.outline,
-        size: FButtonSizeVariant.md,
-        child: AppIcon(
-          icon,
-          size: 16,
-          color: selected ? theme.colors.primary : theme.colors.mutedForeground,
-        ),
-      ),
+    return AppIconButton(
+      onPress: onPress,
+      variant: selected ? FButtonVariant.secondary : FButtonVariant.outline,
+      tooltip: tooltip,
+      icon: icon,
+      selected: selected,
+      color: selected ? theme.colors.primary : theme.colors.mutedForeground,
     );
   }
 }
@@ -889,7 +882,7 @@ class _ActivityPanel extends StatelessWidget {
                       ),
                       const Spacer(),
                       if (controller?.hasConflictReview == true)
-                        FButton(
+                        AppButton(
                           key: const ValueKey<String>('sync.reviewConflicts'),
                           onPress: () => showConflictReviewDialog(
                             context,
@@ -897,7 +890,6 @@ class _ActivityPanel extends StatelessWidget {
                             controller!.lastConflictArchives,
                           ),
                           variant: FButtonVariant.ghost,
-                          size: FButtonSizeVariant.xs,
                           prefix: AppIcon(
                             HugeIcons.strokeRoundedGitCompare,
                             size: 13,

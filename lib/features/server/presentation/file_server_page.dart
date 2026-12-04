@@ -32,7 +32,6 @@ class _FileServerPageState extends State<FileServerPage> {
   final TextEditingController _portController = TextEditingController();
   final TextEditingController _ipController = TextEditingController();
   bool _showDraftMount = false;
-  bool _obscureToken = true;
   String? _loadError;
 
   @override
@@ -171,7 +170,7 @@ class _FileServerPageState extends State<FileServerPage> {
             ),
           ),
         ),
-        FButton(
+        AppButton(
           key: const ValueKey<String>('server.run'),
           onPress: _controller.isRunning ? _controller.stop : _controller.start,
           variant: _controller.isRunning
@@ -208,46 +207,19 @@ class _FileServerPageState extends State<FileServerPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: FTextField(
-                  key: const ValueKey<String>('server.token'),
-                  control: FTextFieldControl.managed(
-                    controller: _tokenController,
-                    onChange: (value) => _controller.updateToken(value.text),
-                  ),
-                  enabled: !_controller.isRunning,
-                  obscureText: _obscureToken,
-                  label: const Text('Input token'),
-                  description: const Text(
-                    'Clients must use the same token. It is required before '
-                    'the server starts.',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: FTooltip(
-                  tipBuilder: (context, _) =>
-                      Text(_obscureToken ? 'Show token' : 'Hide token'),
-                  child: FButton.icon(
-                    onPress: () =>
-                        setState(() => _obscureToken = !_obscureToken),
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.sm,
-                    child: AppIcon(
-                      _obscureToken
-                          ? HugeIcons.strokeRoundedView
-                          : HugeIcons.strokeRoundedViewOff,
-                      size: 15,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          FTextField.password(
+            key: const ValueKey<String>('server.token'),
+            control: FTextFieldControl.managed(
+              controller: _tokenController,
+              onChange: (value) => _controller.updateToken(value.text),
+            ),
+            enabled: !_controller.isRunning,
+            size: appFieldSize,
+            label: const Text('Input token'),
+            description: const Text(
+              'Clients must use the same token. It is required before the '
+              'server starts.',
+            ),
           ),
           const SizedBox(height: 16),
           Row(
@@ -271,7 +243,7 @@ class _FileServerPageState extends State<FileServerPage> {
                   description: const Text(
                     'Shown for reference; binding uses 0.0.0.0.',
                   ),
-                  size: FTextFieldSizeVariant.sm,
+                  size: appFieldSize,
                 ),
               ),
               const SizedBox(width: 12),
@@ -292,13 +264,13 @@ class _FileServerPageState extends State<FileServerPage> {
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   label: const Text('Port'),
-                  size: FTextFieldSizeVariant.sm,
+                  size: appFieldSize,
                 ),
               ),
               const SizedBox(width: 12),
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: FButton(
+                child: AppButton(
                   key: const ValueKey<String>('server.refreshIp'),
                   onPress: _controller.isRunning
                       ? null
@@ -333,16 +305,15 @@ class _FileServerPageState extends State<FileServerPage> {
       title: 'Shared folders',
       subtitle: 'Each folder is exposed as a named mount.',
       actions: [
-        FButton(
+        AppButton(
           key: const ValueKey<String>('server.sortMounts'),
           onPress: _controller.config.mounts.length > 1 ? _sortMounts : null,
           variant: FButtonVariant.ghost,
-          size: FButtonSizeVariant.sm,
           prefix: AppIcon(HugeIcons.strokeRoundedSortingAZ01, size: 14),
           child: const Text('Sort by name'),
         ),
         const SizedBox(width: 4),
-        FButton(
+        AppButton(
           key: const ValueKey<String>('server.addMount'),
           onPress: _controller.isRunning || _showDraftMount
               ? null
@@ -865,14 +836,12 @@ class _MountAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FTooltip(
-      tipBuilder: (context, _) => Text(tooltip),
-      child: FButton.icon(
-        onPress: onPress,
-        variant: FButtonVariant.ghost,
-        size: FButtonSizeVariant.xs,
-        child: AppIcon(icon, size: 15, color: color),
-      ),
+    return AppIconButton(
+      onPress: onPress,
+      tooltip: tooltip,
+      icon: icon,
+      iconSize: 16,
+      color: color,
     );
   }
 }

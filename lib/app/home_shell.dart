@@ -191,12 +191,10 @@ class _SidebarFooter extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        FButton(
+        AppButton(
           key: const ValueKey<String>('nav.toggleTheme'),
           onPress: onToggleTheme,
           variant: FButtonVariant.ghost,
-          size: FButtonSizeVariant.sm,
-          mainAxisSize: MainAxisSize.max,
           mainAxisAlignment: MainAxisAlignment.start,
           prefix: AppIcon(
             isDark

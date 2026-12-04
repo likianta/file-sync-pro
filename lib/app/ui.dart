@@ -48,6 +48,127 @@ TextStyle appMonoStyle(
   );
 }
 
+/// The default height for buttons, selects, inputs and similar controls.
+const appControlHeight = 32.0;
+
+/// The default text field size, which is exactly [appControlHeight] high.
+const appFieldSize = FTextFieldSizeVariant.sm;
+
+/// Shared button metrics: 32pt high and 16pt horizontal padding.
+const appButtonStyle = FButtonStyleDelta.delta(
+  contentStyle: FButtonContentStyleDelta.delta(
+    padding: EdgeInsetsGeometryDelta.value(
+      EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    ),
+    constraints: BoxConstraints(minHeight: appControlHeight),
+  ),
+  iconContentStyle: FButtonIconContentStyleDelta.delta(
+    padding: EdgeInsetsGeometryDelta.value(EdgeInsets.all(8)),
+    constraints: BoxConstraints(
+      minWidth: appControlHeight,
+      maxWidth: appControlHeight,
+      minHeight: appControlHeight,
+      maxHeight: appControlHeight,
+    ),
+  ),
+);
+
+/// A [FButton] using the app-wide 32pt metrics.
+class AppButton extends StatelessWidget {
+  const AppButton({
+    super.key,
+    required this.onPress,
+    this.variant = FButtonVariant.primary,
+    this.prefix,
+    this.suffix,
+    this.child,
+    this.mainAxisSize = MainAxisSize.max,
+    this.mainAxisAlignment = MainAxisAlignment.center,
+    this.tooltip,
+  });
+
+  final VoidCallback? onPress;
+  final FButtonVariant variant;
+  final Widget? prefix;
+  final Widget? suffix;
+  final Widget? child;
+  final MainAxisSize mainAxisSize;
+  final MainAxisAlignment mainAxisAlignment;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = FButton(
+      onPress: onPress,
+      variant: variant,
+      size: FButtonSizeVariant.md,
+      style: appButtonStyle,
+      prefix: prefix,
+      suffix: suffix,
+      mainAxisSize: mainAxisSize,
+      mainAxisAlignment: mainAxisAlignment,
+      child: child,
+    );
+    if (tooltip == null) return button;
+    return FTooltip(tipBuilder: (context, _) => Text(tooltip!), child: button);
+  }
+}
+
+/// A 32x32 icon-only [FButton] using the app-wide metrics.
+class AppIconButton extends StatelessWidget {
+  const AppIconButton({
+    super.key,
+    required this.onPress,
+    required this.icon,
+    this.tooltip,
+    this.variant = FButtonVariant.ghost,
+    this.iconSize = 16,
+    this.color,
+    this.selected = false,
+  });
+
+  final VoidCallback? onPress;
+  final List<List<dynamic>> icon;
+  final String? tooltip;
+  final FButtonVariant variant;
+  final double iconSize;
+  final Color? color;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = FButton.icon(
+      onPress: onPress,
+      variant: variant,
+      size: FButtonSizeVariant.md,
+      style: appButtonStyle,
+      selected: selected,
+      child: AppIcon(icon, size: iconSize, color: color),
+    );
+    if (tooltip == null) return button;
+    return FTooltip(tipBuilder: (context, _) => Text(tooltip!), child: button);
+  }
+}
+
+/// A text field style that renders its content in the monospaced font.
+FTextFieldStyleDelta appMonoFieldStyle(
+  BuildContext context, {
+  double size = 12,
+}) {
+  return FTextFieldStyleDelta.delta(
+    contentTextStyle: FVariantsDelta.delta([
+      FVariantOperation.all(
+        TextStyleDelta.delta(
+          fontFamily: AppFonts.codeFamily,
+          fontFamilyFallback: AppFonts.codeFallback,
+          fontSize: size,
+          color: FTheme.of(context).colors.foreground,
+        ),
+      ),
+    ]),
+  );
+}
+
 /// A page title row with an optional action area.
 class AppPageHeader extends StatelessWidget {
   const AppPageHeader({
@@ -289,18 +410,12 @@ class AppErrorBanner extends StatelessWidget {
             ),
           ),
           if (onDismiss != null)
-            FTooltip(
-              tipBuilder: (context, _) => const Text('Dismiss'),
-              child: FButton.icon(
-                onPress: onDismiss,
-                variant: FButtonVariant.ghost,
-                size: FButtonSizeVariant.xs,
-                child: AppIcon(
-                  HugeIcons.strokeRoundedCancel01,
-                  size: 14,
-                  color: theme.colors.error,
-                ),
-              ),
+            AppIconButton(
+              onPress: onDismiss,
+              tooltip: 'Dismiss',
+              icon: HugeIcons.strokeRoundedCancel01,
+              iconSize: 14,
+              color: theme.colors.error,
             ),
         ],
       ),

@@ -114,6 +114,20 @@ final class SyncConfigStore extends ChangeNotifier {
     _notify();
   }
 
+  /// Moves [draggedId] before [targetId], preserving the rest of the order.
+  void moveDevice(String draggedId, String targetId) {
+    final from = _config.devices.indexWhere((device) => device.id == draggedId);
+    final to = _config.devices.indexWhere((device) => device.id == targetId);
+    if (from < 0 || to < 0 || from == to) return;
+
+    final device = _config.devices.removeAt(from);
+    // Dropping onto a card takes that card's slot: downwards lands after the
+    // target, upwards lands before it.
+    _config.devices.insert(to, device);
+    _scheduleSave();
+    _notify();
+  }
+
   void upsertPair(SyncPairEntry pair, {String? previousName}) {
     final device = _config.deviceById(pair.deviceId);
     if (device == null) return;

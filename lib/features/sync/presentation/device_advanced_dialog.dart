@@ -79,13 +79,13 @@ class _DeviceAdvancedDialogState extends State<_DeviceAdvancedDialog> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  FButton(
+                  AppButton(
                     onPress: () => Navigator.of(context).pop(false),
                     variant: FButtonVariant.ghost,
                     child: const Text('Cancel'),
                   ),
                   const SizedBox(width: 8),
-                  FButton(
+                  AppButton(
                     key: const ValueKey<String>(
                       'devices.advanced.remove.confirm',
                     ),
@@ -166,11 +166,13 @@ class _DeviceAdvancedDialogState extends State<_DeviceAdvancedDialog> {
                 for (final type in SyncDeviceType.values) type.label: type,
               },
               label: const Text('Device type (fallback)'),
+              size: appFieldSize,
             ),
             const SizedBox(height: 14),
             FTextField(
               key: const ValueKey<String>('devices.advanced.token'),
               control: FTextFieldControl.managed(controller: _token),
+              size: appFieldSize,
               obscureText: true,
               label: const Text('Access token'),
               description: const Text(
@@ -194,7 +196,7 @@ class _DeviceAdvancedDialogState extends State<_DeviceAdvancedDialog> {
             const SizedBox(height: 22),
             Row(
               children: [
-                FButton(
+                AppButton(
                   key: const ValueKey<String>('devices.advanced.remove'),
                   onPress: _remove,
                   variant: FButtonVariant.ghost,
@@ -209,14 +211,14 @@ class _DeviceAdvancedDialogState extends State<_DeviceAdvancedDialog> {
                   ),
                 ),
                 const Spacer(),
-                FButton(
+                AppButton(
                   key: const ValueKey<String>('devices.advanced.cancel'),
                   onPress: () => Navigator.of(context).pop(),
                   variant: FButtonVariant.ghost,
                   child: const Text('Cancel'),
                 ),
                 const SizedBox(width: 8),
-                FButton(
+                AppButton(
                   key: const ValueKey<String>('devices.advanced.save'),
                   onPress: _save,
                   child: const Text('Save'),
