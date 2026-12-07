@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../app/debug_mode.dart';
 import '../../transport/http_transport.dart';
 import '../application/sync_engine.dart';
 import '../application/sync_pair_config.dart';
@@ -42,6 +43,9 @@ final class SyncDashboardController extends ChangeNotifier {
   List<ConflictArchiveEntry> _lastConflictArchives = const [];
   String? _lastConflictArchiveRoot;
   final List<String> _log = [];
+  int _logTotal = 0;
+  int _progressDone = 0;
+  int _progressTotal = 0;
   final Stopwatch _scanWatch = Stopwatch();
   final Stopwatch _phaseWatch = Stopwatch();
   bool _disposed = false;
@@ -83,6 +87,19 @@ final class SyncDashboardController extends ChangeNotifier {
   String? get currentPath => _currentPath;
 
   List<String> get log => List.unmodifiable(_log);
+
+  /// Total log lines appended since the last clear, including lines already
+  /// trimmed from [log].
+  int get logLineCount => _logTotal;
+
+  /// True while a sync is applying actions.
+  bool get isSyncing => _status == SyncDashboardStatus.applying;
+
+  /// Fraction completed for the running sync, or null when the total is
+  /// unknown, e.g. before the plan is built.
+  double? get progress => _progressTotal > 0
+      ? (_progressDone / _progressTotal).clamp(0.0, 1.0)
+      : null;
 
   bool get busy =>
       _status == SyncDashboardStatus.loading ||
@@ -406,6 +423,8 @@ final class SyncDashboardController extends ChangeNotifier {
     _errorMessage = null;
     _applied = 0;
     _currentPath = null;
+    _progressDone = 0;
+    _progressTotal = paths.length;
     _appendLog('Pushing ${paths.length} resolved conflict file(s)...');
     _notify();
 
@@ -423,6 +442,7 @@ final class SyncDashboardController extends ChangeNotifier {
         onAction: (action) {
           _applied++;
           _currentPath = action.path;
+          _progressDone = _applied;
           _appendLog(_formatAction(action));
           _notify();
         },
@@ -469,6 +489,7 @@ final class SyncDashboardController extends ChangeNotifier {
 
     final scope = subPath == null || subPath.isEmpty ? null : subPath;
     _log.clear();
+    _logTotal = 0;
     _stopped = false;
     _report = null;
     _applied = 0;
@@ -513,6 +534,10 @@ final class SyncDashboardController extends ChangeNotifier {
     SyncAlignment alignment = SyncAlignment.base,
   }) async {
     if (busy) return;
+    if (appDebugMode.value) {
+      await _simulateRun(direction);
+      return;
+    }
     if (_needsInitialScan ||
         _localSnapshot == null ||
         _remoteSnapshot == null) {
@@ -525,6 +550,8 @@ final class SyncDashboardController extends ChangeNotifier {
     _errorMessage = null;
     _applied = 0;
     _currentPath = null;
+    _progressDone = 0;
+    _progressTotal = 0;
     _stopped = false;
     _lastConflictArchives = const [];
     _lastConflictArchiveRoot = null;
@@ -545,6 +572,7 @@ final class SyncDashboardController extends ChangeNotifier {
         _remoteSnapshot!,
         alignment: alignment,
       );
+      _progressTotal = _plannedActionCount(preview, direction);
       final report = await engine.execute(
         preview,
         aSnapshot: _localSnapshot!,
@@ -555,6 +583,7 @@ final class SyncDashboardController extends ChangeNotifier {
         onAction: (action) {
           _applied++;
           _currentPath = action.path;
+          _progressDone = _applied;
           _appendLog(_formatAction(action));
           _notify();
         },
@@ -608,6 +637,65 @@ final class SyncDashboardController extends ChangeNotifier {
       _status == SyncDashboardStatus.applying &&
       _runToken != null &&
       !_runToken!.isCanceled;
+
+  /// Fakes a 100-action run spread over roughly three seconds.
+  ///
+  /// Debug mode uses this to exercise the progress bar and the activity log
+  /// when no snapshots exist or the peer server is unreachable.
+  Future<void> _simulateRun(SyncDirection direction) async {
+    const total = 100;
+    final token = SyncCancelToken();
+    _status = SyncDashboardStatus.applying;
+    _errorMessage = null;
+    _applied = 0;
+    _currentPath = null;
+    _progressDone = 0;
+    _progressTotal = total;
+    _stopped = false;
+    _runToken = token;
+    _lastConflictArchives = const [];
+    _lastConflictArchiveRoot = null;
+    _appendLog(
+      '${_directionLabel(direction)} whole tree (debug simulation)...',
+    );
+    _notify();
+
+    for (var i = 1; i <= total; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      if (_disposed) return;
+      if (token.isCanceled) {
+        _status = SyncDashboardStatus.idle;
+        _stopped = true;
+        _currentPath = null;
+        _runToken = null;
+        _appendLog('Debug run stopped after $_applied action(s).');
+        _notify();
+        return;
+      }
+      _applied = i;
+      _progressDone = i;
+      _currentPath = 'debug/sample_${i.toString().padLeft(3, '0')}.txt';
+      _appendLog('Debug action $i/$total: $_currentPath');
+      _notify();
+    }
+
+    _status = SyncDashboardStatus.idle;
+    _currentPath = null;
+    _runToken = null;
+    _appendLog('Debug run finished: $total actions.');
+    _notify();
+  }
+
+  static int _plannedActionCount(SyncPreview preview, SyncDirection direction) {
+    final actions = preview.plan.actions;
+    return switch (direction) {
+      SyncDirection.both => actions.length,
+      SyncDirection.push =>
+        actions.where((action) => action.targetsRight).length,
+      SyncDirection.pull =>
+        actions.where((action) => !action.targetsRight).length,
+    };
+  }
 
   /// Asks the running sync to stop. The current file chunk is aborted and
   /// completed actions stay; snapshots are not updated.
@@ -672,6 +760,13 @@ final class SyncDashboardController extends ChangeNotifier {
       await engine.dispose();
       _notify();
     }
+  }
+
+  void clearLog() {
+    if (_log.isEmpty && _logTotal == 0) return;
+    _log.clear();
+    _logTotal = 0;
+    _notify();
   }
 
   void clearError() {
@@ -824,6 +919,7 @@ final class SyncDashboardController extends ChangeNotifier {
   void _appendLog(String line) {
     final stamp = DateTime.now().toIso8601String().substring(11, 19);
     _log.add('$stamp  $line');
+    _logTotal++;
     if (_log.length > 500) {
       _log.removeAt(0);
     }

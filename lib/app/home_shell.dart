@@ -7,6 +7,7 @@ import '../features/server/presentation/file_server_page.dart';
 import '../features/sync/application/sync_config_store.dart';
 import '../features/sync/presentation/devices_page.dart';
 import '../features/sync/presentation/sync_workspace_page.dart';
+import 'debug_mode.dart';
 import 'ui.dart';
 
 class HomeShell extends StatefulWidget {
@@ -56,6 +57,11 @@ class _HomeShellState extends State<HomeShell> {
     super.dispose();
   }
 
+  void _toggleDebug() {
+    appDebugMode.value = !appDebugMode.value;
+    setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     return FScaffold(
@@ -68,6 +74,8 @@ class _HomeShellState extends State<HomeShell> {
             onSelect: (index) => setState(() => _index = index),
             isDark: widget.isDark,
             onToggleTheme: widget.onToggleTheme,
+            debug: appDebugMode.value,
+            onToggleDebug: _toggleDebug,
           ),
           Expanded(
             child: IndexedStack(
@@ -96,6 +104,8 @@ class _TopBar extends StatelessWidget {
     required this.onSelect,
     required this.isDark,
     required this.onToggleTheme,
+    required this.debug,
+    required this.onToggleDebug,
   });
 
   final List<({String label, List<List<dynamic>> icon})> destinations;
@@ -103,6 +113,8 @@ class _TopBar extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final bool isDark;
   final VoidCallback onToggleTheme;
+  final bool debug;
+  final VoidCallback onToggleDebug;
 
   @override
   Widget build(BuildContext context) {
@@ -139,6 +151,16 @@ class _TopBar extends StatelessWidget {
             style: theme.typography.body.xs2.copyWith(
               color: theme.colors.mutedForeground,
             ),
+          ),
+          const SizedBox(width: 8),
+          AppIconButton(
+            key: const ValueKey<String>('nav.toggleDebug'),
+            onPress: onToggleDebug,
+            tooltip: debug ? 'Disable debug mode' : 'Enable debug mode',
+            icon: HugeIcons.strokeRoundedBug01,
+            iconSize: 16,
+            variant: debug ? FButtonVariant.primary : FButtonVariant.ghost,
+            color: debug ? theme.colors.primaryForeground : null,
           ),
           const SizedBox(width: 8),
           AppIconButton(

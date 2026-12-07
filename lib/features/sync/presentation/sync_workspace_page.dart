@@ -6,6 +6,7 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../../app/debug_mode.dart';
 import '../../../app/ui.dart';
 import '../application/sync_client_config.dart';
 import '../application/sync_config_store.dart';
@@ -371,7 +372,8 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
   Future<void> _run(SyncDirection direction) async {
     final controller = _controller;
     if (controller == null || controller.busy) return;
-    if (!await _ensureSnapshots(controller)) return;
+    // Debug runs are simulated, so they do not need snapshots.
+    if (!appDebugMode.value && !await _ensureSnapshots(controller)) return;
     await controller.run(
       direction: direction,
       subPath: _activePath.isEmpty ? null : _activePath,
@@ -522,10 +524,13 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
                 ),
               ),
             ),
+            if (controller?.isSyncing ?? false)
+              _SyncProgressBar(controller: controller!),
             _ActivityPanel(
               controller: controller,
               expanded: _logExpanded,
               onToggle: () => setState(() => _logExpanded = !_logExpanded),
+              onClear: controller?.clearLog,
             ),
           ],
         );
@@ -853,16 +858,40 @@ class _ToolbarButton extends StatelessWidget {
   }
 }
 
+class _SyncProgressBar extends StatelessWidget {
+  const _SyncProgressBar({required this.controller});
+
+  final SyncDashboardController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = FTheme.of(context);
+    final progress = controller.progress;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      color: theme.colors.background,
+      child: progress == null
+          ? const FProgress()
+          : FDeterminateProgress(
+              key: const ValueKey<String>('sync.progress'),
+              value: progress,
+            ),
+    );
+  }
+}
+
 class _ActivityPanel extends StatelessWidget {
   const _ActivityPanel({
     required this.controller,
     required this.expanded,
     required this.onToggle,
+    required this.onClear,
   });
 
   final SyncDashboardController? controller;
   final bool expanded;
   final VoidCallback onToggle;
+  final VoidCallback? onClear;
 
   @override
   Widget build(BuildContext context) {
@@ -904,7 +933,7 @@ class _ActivityPanel extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '${lines.length} lines',
+                        '${controller?.logLineCount ?? 0} lines',
                         style: theme.typography.body.xs2.copyWith(
                           color: theme.colors.mutedForeground,
                         ),
@@ -930,6 +959,14 @@ class _ActivityPanel extends StatelessWidget {
                           ),
                         ),
                       const SizedBox(width: 6),
+                      AppIconButton(
+                        key: const ValueKey<String>('sync.log.clear'),
+                        onPress: onClear,
+                        tooltip: 'Clear activity',
+                        icon: HugeIcons.strokeRoundedDelete02,
+                        iconSize: 15,
+                      ),
+                      const SizedBox(width: 2),
                       AnimatedRotation(
                         turns: expanded ? 0.5 : 0,
                         duration: const Duration(milliseconds: 160),
