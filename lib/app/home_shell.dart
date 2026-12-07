@@ -88,7 +88,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-/// App bar with the brand, the page tabs and the theme toggle.
+/// App bar with the page tabs and the theme toggle.
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.destinations,
@@ -116,8 +116,6 @@ class _TopBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const _Brand(),
-          const SizedBox(width: 24),
           for (var i = 0; i < destinations.length; i++)
             _TabItem(
               key: ValueKey<String>('nav.${destinations[i].label}'),
@@ -217,45 +215,6 @@ class _TabItem extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _Brand extends StatelessWidget {
-  const _Brand();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = FTheme.of(context);
-    return Row(
-      children: [
-        Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: theme.colors.primary,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Center(
-            child: HugeIcon(
-              icon: HugeIcons.strokeRoundedExchange01,
-              size: 17,
-              color: theme.colors.primaryForeground,
-              strokeWidth: 1.9,
-            ),
-          ),
-        ),
-        const SizedBox(width: 9),
-        Text(
-          'File Sync Pro',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.typography.body.sm.copyWith(
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.2,
-          ),
-        ),
-      ],
     );
   }
 }

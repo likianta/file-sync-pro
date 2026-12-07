@@ -182,6 +182,37 @@ final class SyncDashboardController extends ChangeNotifier {
     }
   }
 
+  /// Pings the peer health endpoint, then reloads both snapshots when the
+  /// server is reachable. A failed ping keeps the error banner, so a 502 shows
+  /// up again until the peer file server is back online.
+  Future<void> reconnect() async {
+    if (busy) return;
+    // The health check lives at the server root, not under the mount path.
+    final origin = Uri.parse(config.remoteUrl).origin;
+    _status = SyncDashboardStatus.loading;
+    _errorMessage = null;
+    _appendLog('Pinging $origin/health...');
+    _notify();
+
+    final transport = HttpTransport(
+      baseUrl: origin,
+      token: config.token,
+      timeout: Duration(seconds: config.timeoutSeconds),
+    );
+    try {
+      await transport.getJson('health');
+      _appendLog('Peer is reachable. Reloading snapshots...');
+      _status = SyncDashboardStatus.idle;
+      _notify();
+      await load();
+    } catch (error) {
+      _fail(error);
+      _notify();
+    } finally {
+      await transport.close();
+    }
+  }
+
   /// Scans both roots and creates the initial `current` snapshots.
   Future<void> initializeSnapshots() async {
     if (busy) return;

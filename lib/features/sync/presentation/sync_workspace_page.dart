@@ -437,6 +437,7 @@ class _SyncWorkspacePageState extends State<SyncWorkspacePage> {
               onSelectDevice: _selectDevice,
               onSelectPair: _selectPair,
               onSelectAlignment: _setAlignment,
+              onReconnect: controller?.reconnect,
               onToggleAutoLocate: _toggleAutoLocate,
               onRefreshBoth: _refreshBoth,
               onCheck: _check,
@@ -548,6 +549,7 @@ class _Toolbar extends StatelessWidget {
     required this.onSelectDevice,
     required this.onSelectPair,
     required this.onSelectAlignment,
+    required this.onReconnect,
     required this.onToggleAutoLocate,
     required this.onRefreshBoth,
     required this.onCheck,
@@ -570,6 +572,7 @@ class _Toolbar extends StatelessWidget {
   final ValueChanged<String> onSelectDevice;
   final ValueChanged<String> onSelectPair;
   final ValueChanged<SyncAlignment> onSelectAlignment;
+  final VoidCallback? onReconnect;
   final VoidCallback onToggleAutoLocate;
   final VoidCallback onRefreshBoth;
   final VoidCallback onCheck;
@@ -682,9 +685,7 @@ class _Toolbar extends StatelessWidget {
         key: const ValueKey<String>('sync.check'),
         icon: HugeIcons.strokeRoundedCheckmarkBadge01,
         label: 'Check',
-        foreground: alignment == SyncAlignment.base
-            ? null
-            : theme.colors.error,
+        foreground: alignment == SyncAlignment.base ? null : theme.colors.error,
         onPress: busy ? null : onCheck,
       ),
       const SizedBox(width: 8),
@@ -756,6 +757,20 @@ class _Toolbar extends StatelessWidget {
             children: [
               Expanded(child: machine),
               const SizedBox(width: 12),
+              // Pings the peer /health endpoint, then reloads snapshots.
+              // The top padding lines the button up with the select triggers.
+              Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: AppIconButton(
+                  key: const ValueKey<String>('sync.reconnect'),
+                  onPress: busy ? null : onReconnect,
+                  tooltip: 'Reconnect',
+                  icon: HugeIcons.strokeRoundedPlugZap,
+                  variant: FButtonVariant.outline,
+                  iconSize: 15,
+                ),
+              ),
+              const SizedBox(width: 8),
               pairSelect,
               const SizedBox(width: 8),
               peerSelect,
