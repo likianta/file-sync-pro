@@ -315,7 +315,12 @@ final class SnapshotIgnores {
 
 /// The contents of one `.file_sync_shot.json` file.
 final class SideSnapshot {
-  const SideSnapshot({required this.base, required this.current, this.ignores});
+  const SideSnapshot({
+    required this.base,
+    required this.current,
+    this.ignores,
+    this.basePeer,
+  });
 
   final SnapshotState base;
   final SnapshotState current;
@@ -324,21 +329,31 @@ final class SideSnapshot {
   /// pair editor saves them for the first time.
   final SnapshotIgnores? ignores;
 
+  /// Identity of the peer this [base] was synchronized with.
+  ///
+  /// Every sync of this root rewrites `base`, including syncs with other
+  /// peers, so the base is only a shared ancestor for the recorded peer. Null
+  /// for snapshots written before this field existed or before the first sync.
+  final String? basePeer;
+
   SideSnapshot copyWith({
     SnapshotState? base,
     SnapshotState? current,
     SnapshotIgnores? ignores,
+    String? basePeer,
   }) {
     return SideSnapshot(
       base: base ?? this.base,
       current: current ?? this.current,
       ignores: ignores ?? this.ignores,
+      basePeer: basePeer ?? this.basePeer,
     );
   }
 
   Map<String, Object?> toJson() {
     return {
       'hash_algo': snapshotHashAlgorithm,
+      if (basePeer != null) 'base_peer': basePeer,
       'ignores': ignores?.toJson(),
       'base': base.toJson(),
       'current': current.toJson(),
@@ -355,6 +370,7 @@ final class SideSnapshot {
       base: SnapshotState.fromJson(base.cast<String, Object?>()),
       current: SnapshotState.fromJson(current.cast<String, Object?>()),
       ignores: SnapshotIgnores.fromJson(json['ignores']),
+      basePeer: json['base_peer'] as String?,
     );
   }
 }

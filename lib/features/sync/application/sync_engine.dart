@@ -263,12 +263,10 @@ final class SyncEngine {
   }) {
     final aManifest = aSnapshot.current.toManifest(root: a.id);
     final bManifest = bSnapshot.current.toManifest(root: b.id);
-    final baseA = aSnapshot.base.toManifest(root: a.id);
-    final baseB = bSnapshot.base.toManifest(root: b.id);
+    final commonBase = _commonBase(aSnapshot, bSnapshot);
     final plan = switch (alignment) {
       SyncAlignment.base => SyncPlanner.plan(
-        base: baseA,
-        baseB: baseB,
+        base: commonBase,
         a: aManifest,
         b: bManifest,
       ),
@@ -284,12 +282,30 @@ final class SyncEngine {
       ),
     };
     return SyncPreview(
-      baseA: baseA,
-      baseB: baseB,
+      baseA: commonBase,
+      baseB: commonBase,
       a: aManifest,
       b: bManifest,
       plan: _scopePlan(plan, subPath),
     );
+  }
+
+  /// Returns the base both sides agreed on with each other, or an empty one.
+  ///
+  /// A snapshot base is rewritten by every sync of the root, including syncs
+  /// with other peers, so it only serves as a shared ancestor when it was
+  /// recorded with the peer being compared. Timestamps are deliberately not
+  /// used: they come from whichever device started a sync, and a newer base is
+  /// not necessarily a descendant of the older one. Without a shared base the
+  /// planner falls back to first-sync rules: create or conflict, never delete.
+  Manifest _commonBase(SideSnapshot aSnapshot, SideSnapshot bSnapshot) {
+    if (aSnapshot.basePeer == b.id) {
+      return aSnapshot.base.toManifest(root: a.id);
+    }
+    if (bSnapshot.basePeer == a.id) {
+      return bSnapshot.base.toManifest(root: b.id);
+    }
+    return SnapshotState.empty().toManifest(root: a.id);
   }
 
   /// Applies the plan and updates both snapshots incrementally.
@@ -364,11 +380,13 @@ final class SyncEngine {
       base: aBase,
       current: aCurrent,
       ignores: aSnapshot.ignores,
+      basePeer: b.id,
     );
     final bAfter = SideSnapshot(
       base: bBase,
       current: bCurrent,
       ignores: bSnapshot.ignores,
+      basePeer: a.id,
     );
     await a.saveSnapshot(aAfter);
     await b.saveSnapshot(bAfter);
@@ -492,11 +510,13 @@ final class SyncEngine {
       base: SnapshotState.fromEntries(aBaseEntries, updatedAt: now),
       current: aCurrent,
       ignores: aSnapshot.ignores,
+      basePeer: b.id,
     );
     final bAfter = SideSnapshot(
       base: SnapshotState.fromEntries(bBaseEntries, updatedAt: now),
       current: bCurrent,
       ignores: bSnapshot.ignores,
+      basePeer: a.id,
     );
     await a.saveSnapshot(aAfter);
     await b.saveSnapshot(bAfter);
@@ -676,73 +696,28 @@ final class SyncEngine {
     );
   }
 
-  /// One-way copy: the source side always wins, conflicts are not reported.
+  /// One-way run: applies only the actions of the three-way plan that flow in
+  /// the requested direction.
+  ///
+  /// It is deliberately not a mirror. Files that exist only on the target side
+  /// are left alone, so a push never deletes remote-only files that Check
+  /// reported as downloads (and vice versa). Conflicts follow the copy source:
+  /// local wins on push, while a pull leaves them untouched because neither
+  /// side is known to be newer.
   static SyncPlan _directionalPlan(
     SyncPreview preview, {
     required bool toRight,
     required String? subPath,
     Set<String>? subPaths,
   }) {
-    final paths = <String>{
-      ...preview.a.entries.keys,
-      ...preview.b.entries.keys,
-    }.toList()..sort();
-
-    final actions = <SyncAction>[];
-    for (final path in paths) {
-      if (!_inScopeOrPaths(path, subPath, subPaths)) continue;
-      final ae = preview.a.entries[path];
-      final be = preview.b.entries[path];
-      if (ae == null && be == null) continue;
-      if (ae != null && be != null && ae.sameContent(be)) continue;
-
-      if (toRight) {
-        if (ae == null) {
-          actions.add(
-            SyncAction(
-              kind: SyncActionKind.deleteRight,
-              path: path,
-              reason: ActionReason.deleted,
-              entry: be,
-            ),
-          );
-        } else {
-          actions.add(
-            SyncAction(
-              kind: be == null
-                  ? SyncActionKind.createRight
-                  : SyncActionKind.updateRight,
-              path: path,
-              reason: be == null ? ActionReason.created : ActionReason.updated,
-              entry: ae,
-            ),
-          );
-        }
-      } else {
-        if (be == null) {
-          actions.add(
-            SyncAction(
-              kind: SyncActionKind.deleteLeft,
-              path: path,
-              reason: ActionReason.deleted,
-              entry: ae,
-            ),
-          );
-        } else {
-          actions.add(
-            SyncAction(
-              kind: ae == null
-                  ? SyncActionKind.createLeft
-                  : SyncActionKind.updateLeft,
-              path: path,
-              reason: ae == null ? ActionReason.created : ActionReason.updated,
-              entry: be,
-            ),
-          );
-        }
-      }
-    }
-    return SyncPlan(actions: actions, conflicts: const []);
+    final scoped = _scopePlan(preview.plan, subPath, subPaths);
+    return SyncPlan(
+      actions: [
+        for (final action in scoped.actions)
+          if (action.targetsRight == toRight) action,
+      ],
+      conflicts: toRight ? scoped.conflicts : const [],
+    );
   }
 
   /// Applies executed actions to one side's `current` snapshot.

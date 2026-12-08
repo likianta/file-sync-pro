@@ -77,6 +77,29 @@ void main() {
     );
   }
 
+  /// Scans and syncs two arbitrary roots, used to stage a third device.
+  Future<void> syncRoots(Directory left, Directory right) async {
+    final engine = SyncEngine.local(
+      rootA: left.path,
+      rootB: right.path,
+      conflictRoot: p.join(temp.path, 'conflicts'),
+      snapshotBackupDir: snapshotBackupDir,
+      labelA: p.basename(left.path),
+      labelB: p.basename(right.path),
+    );
+    try {
+      await engine.scanBoth(createIfMissing: true);
+      final loaded = await engine.loadSnapshots();
+      await engine.execute(
+        engine.planFromSnapshots(loaded.a.snapshot!, loaded.b.snapshot!),
+        aSnapshot: loaded.a.snapshot!,
+        bSnapshot: loaded.b.snapshot!,
+      );
+    } finally {
+      await engine.dispose();
+    }
+  }
+
   test('initial scan writes current with an empty base', () async {
     await _file(alice, 'docs/readme.md').writeAsString('hello\n');
     await _file(bob, 'notes.txt').writeAsString('bob\n');
@@ -148,25 +171,7 @@ void main() {
     // B gains a file, then syncs with C. B's base now knows the new file while
     // A's base does not, so the two bases disagree.
     await _file(bob, 'new.txt').writeAsString('new\n');
-    final engineBC = SyncEngine.local(
-      rootA: bob.path,
-      rootB: carol.path,
-      conflictRoot: p.join(temp.path, 'conflicts'),
-      snapshotBackupDir: snapshotBackupDir,
-      labelA: 'bob',
-      labelB: 'carol',
-    );
-    try {
-      await engineBC.scanBoth(createIfMissing: true);
-      final loaded = await engineBC.loadSnapshots();
-      await engineBC.execute(
-        engineBC.planFromSnapshots(loaded.a.snapshot!, loaded.b.snapshot!),
-        aSnapshot: loaded.a.snapshot!,
-        bSnapshot: loaded.b.snapshot!,
-      );
-    } finally {
-      await engineBC.dispose();
-    }
+    await syncRoots(bob, carol);
 
     final preview = await withEngine((engine) async {
       await engine.scanSide(left: false);
@@ -177,6 +182,56 @@ void main() {
       (action) => action.path == 'new.txt',
     );
     expect(action.kind, SyncActionKind.createLeft);
+    expect(preview.plan.actions.any((action) => action.isDelete), isFalse);
+  });
+
+  test('propagates a deletion made before a sync with a third one', () async {
+    final carol = Directory(p.join(temp.path, 'carol'));
+    await carol.create();
+
+    await _file(alice, 'doomed.txt').writeAsString('bye\n');
+    await withEngine((engine) async {
+      await scanBoth(engine);
+      await syncNow(engine);
+    });
+
+    // B deletes the file, then syncs with C, which records a new base for B.
+    await _file(bob, 'doomed.txt').delete();
+    await syncRoots(bob, carol);
+
+    final preview = await withEngine((engine) async {
+      await engine.scanSide(left: false);
+      return planNow(engine);
+    });
+
+    final action = preview.plan.actions.singleWhere(
+      (action) => action.path == 'doomed.txt',
+    );
+    expect(action.kind, SyncActionKind.deleteLeft);
+  });
+
+  test('never deletes when neither base was recorded with the peer', () async {
+    final carol = Directory(p.join(temp.path, 'carol'));
+    await carol.create();
+
+    await _file(alice, 'keep.txt').writeAsString('keep\n');
+    await _file(bob, 'keep.txt').writeAsString('keep\n');
+    await syncRoots(alice, carol);
+    await syncRoots(bob, carol);
+
+    // B deletes it locally, but neither snapshot remembers a shared base with
+    // A, so the difference must not be read as a deletion on A.
+    await _file(bob, 'keep.txt').delete();
+
+    final preview = await withEngine((engine) async {
+      await engine.scanSide(left: false);
+      return planNow(engine);
+    });
+
+    final action = preview.plan.actions.singleWhere(
+      (action) => action.path == 'keep.txt',
+    );
+    expect(action.kind, SyncActionKind.createRight);
     expect(preview.plan.actions.any((action) => action.isDelete), isFalse);
   });
 
@@ -381,6 +436,61 @@ void main() {
       await syncNow(engine, direction: SyncDirection.pull, subPath: 'docs');
     });
     expect(await _read(alice, 'docs/readme.md'), 'alice docs v2\n');
+  });
+
+  test('push keeps files that only the remote side has', () async {
+    await _file(alice, 'docs/readme.md').writeAsString('alice\n');
+    await withEngine((engine) async {
+      await scanBoth(engine);
+      await syncNow(engine);
+    });
+
+    // The peer gained files while syncing with a third device, like the phone
+    // receiving photos from a Windows PC.
+    await _file(bob, 'docs/photo.png').writeAsString('png\n');
+    await withEngine((engine) async {
+      await engine.scanSide(left: false);
+      await syncNow(engine, direction: SyncDirection.push);
+    });
+
+    expect(await _read(bob, 'docs/photo.png'), 'png\n');
+    expect(File(p.join(alice.path, 'docs', 'photo.png')).existsSync(), isFalse);
+  });
+
+  test('push propagates a local deletion', () async {
+    await _file(alice, 'docs/old.txt').writeAsString('old\n');
+    await withEngine((engine) async {
+      await scanBoth(engine);
+      await syncNow(engine);
+    });
+
+    await File(p.join(alice.path, 'docs', 'old.txt')).delete();
+    await withEngine((engine) async {
+      await engine.scanSide(left: true);
+      await syncNow(engine, direction: SyncDirection.push);
+    });
+
+    expect(File(p.join(bob.path, 'docs', 'old.txt')).existsSync(), isFalse);
+  });
+
+  test('pull copies remote changes and keeps local-only files', () async {
+    await _file(alice, 'docs/readme.md').writeAsString('v1\n');
+    await withEngine((engine) async {
+      await scanBoth(engine);
+      await syncNow(engine);
+    });
+
+    await _file(alice, 'docs/draft.md').writeAsString('local only\n');
+    await _file(bob, 'docs/readme.md').writeAsString('v2\n');
+    await withEngine((engine) async {
+      await engine.scanSide(left: true);
+      await engine.scanSide(left: false);
+      await syncNow(engine, direction: SyncDirection.pull);
+    });
+
+    expect(await _read(alice, 'docs/readme.md'), 'v2\n');
+    expect(await _read(alice, 'docs/draft.md'), 'local only\n');
+    expect(File(p.join(bob.path, 'docs', 'draft.md')).existsSync(), isFalse);
   });
 
   test('refreshes and syncs empty directories', () async {

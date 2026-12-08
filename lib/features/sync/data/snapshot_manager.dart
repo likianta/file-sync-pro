@@ -115,6 +115,7 @@ final class LocalSnapshotManager {
       base: existing?.base ?? SnapshotState.empty(),
       current: current,
       ignores: existing?.ignores,
+      basePeer: existing?.basePeer,
     );
     await store.save(snapshot);
     return snapshot;
@@ -177,6 +178,7 @@ final class LocalSnapshotManager {
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       ),
       ignores: existing.ignores,
+      basePeer: existing.basePeer,
     );
     await store.save(snapshot);
     return snapshot;

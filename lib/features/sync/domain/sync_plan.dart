@@ -116,11 +116,13 @@ final class SyncPlanner {
 
   /// Plans the next sync.
   ///
-  /// [base] is A's snapshot and [baseB] is B's snapshot. A device that has
-  /// never synced this folder has an empty snapshot; a device that already
-  /// synced keeps its own copy, so change detection does not depend on which
-  /// machine planned the previous run. When [baseB] is omitted, [base] is used
-  /// for both sides.
+  /// [base] is the state both sides agreed on at their last shared sync. The
+  /// caller must only pass a base that was recorded with the current peer:
+  /// a base rewritten by a sync with a third device is not a common ancestor.
+  /// Passing an empty manifest (no shared base) yields first-sync rules, where
+  /// one-sided files are creates and keep/differ paths are conflicts, so no
+  /// deletion is guessed. [baseB] optionally overrides the base for the right
+  /// side; when omitted, [base] is used for both sides.
   static SyncPlan plan({
     required Manifest base,
     Manifest? baseB,
@@ -209,11 +211,7 @@ final class SyncPlanner {
 
       if (ae != null) {
         // B is missing.
-        if (keB == null) {
-          // B's base never knew this path, so B cannot have deleted it: A
-          // created it, possibly after another peer handed it over. The two
-          // bases can disagree because a base is stored per device, not per
-          // pair, and a sync with a third device rewrites it.
+        if (ke == null) {
           actions.add(
             SyncAction(
               kind: SyncActionKind.createRight,
@@ -246,10 +244,7 @@ final class SyncPlanner {
 
       // A is missing, B exists.
       final bEntry = be!;
-      if (keA == null) {
-        // A's base never knew this path, so A cannot have deleted it: B
-        // created it, possibly while syncing with a third device. Downloading
-        // is always safe here; deleting would drop files A never had.
+      if (ke == null) {
         actions.add(
           SyncAction(
             kind: SyncActionKind.createLeft,
