@@ -352,38 +352,49 @@ class _AndroidServerPageState extends State<AndroidServerPage>
   }
 
   Widget _buildScaffold(BuildContext context, FileServerController controller) {
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar.large(title: const Text('File Sync Pro')),
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              0,
-              16,
-              32 + MediaQuery.paddingOf(context).bottom,
+    final brightness = Theme.of(context).brightness;
+    // No app bar, so keep the status bar icons readable on the light surface.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value:
+          (brightness == Brightness.light
+                  ? SystemUiOverlayStyle.dark
+                  : SystemUiOverlayStyle.light)
+              .copyWith(statusBarColor: Colors.transparent),
+      child: Scaffold(
+        body: CustomScrollView(
+          slivers: [
+            SliverSafeArea(
+              bottom: false,
+              sliver: SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  12,
+                  16,
+                  32 + MediaQuery.paddingOf(context).bottom,
+                ),
+                sliver: SliverList.list(
+                  children: [
+                    _statusCard(context, controller),
+                    const SizedBox(height: 16),
+                    if (!_allFiles) ...[
+                      _permissionCard(context),
+                      const SizedBox(height: 16),
+                    ],
+                    if (controller.errorMessage != null) ...[
+                      _errorCard(context, controller),
+                      const SizedBox(height: 16),
+                    ],
+                    _connectionCard(context, controller),
+                    const SizedBox(height: 16),
+                    _mountsSection(context, controller),
+                    const SizedBox(height: 16),
+                    _hintCard(context),
+                  ],
+                ),
+              ),
             ),
-            sliver: SliverList.list(
-              children: [
-                _statusCard(context, controller),
-                const SizedBox(height: 16),
-                if (!_allFiles) ...[
-                  _permissionCard(context),
-                  const SizedBox(height: 16),
-                ],
-                if (controller.errorMessage != null) ...[
-                  _errorCard(context, controller),
-                  const SizedBox(height: 16),
-                ],
-                _connectionCard(context, controller),
-                const SizedBox(height: 16),
-                _mountsSection(context, controller),
-                const SizedBox(height: 16),
-                _hintCard(context),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

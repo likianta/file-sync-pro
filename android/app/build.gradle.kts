@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.likianta.file_sync_pro"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android requires API 37; Flutter's default is 36.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

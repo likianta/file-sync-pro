@@ -718,7 +718,10 @@ class _Toolbar extends StatelessWidget {
         prefix: AppIcon(
           HugeIcons.strokeRoundedReload,
           size: 14,
-          color: theme.colors.primaryForeground,
+          // Match FButton's disabled text color instead of staying full white.
+          color: canRun
+              ? theme.colors.primaryForeground
+              : theme.colors.disable(theme.colors.primaryForeground),
         ),
         child: const Text('Sync'),
       ),
@@ -794,7 +797,7 @@ class _Toolbar extends StatelessWidget {
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisAlignment: MainAxisAlignment.start,
                         children: actions,
                       ),
                     ),
