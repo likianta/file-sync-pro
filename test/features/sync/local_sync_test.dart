@@ -135,6 +135,51 @@ void main() {
     expect(next.plan.isEmpty, isTrue);
   });
 
+  test('downloads files a peer created while syncing with a third one', () async {
+    final carol = Directory(p.join(temp.path, 'carol'));
+    await carol.create();
+
+    await _file(alice, 'old.txt').writeAsString('old\n');
+    await withEngine((engine) async {
+      await scanBoth(engine);
+      await syncNow(engine);
+    });
+
+    // B gains a file, then syncs with C. B's base now knows the new file while
+    // A's base does not, so the two bases disagree.
+    await _file(bob, 'new.txt').writeAsString('new\n');
+    final engineBC = SyncEngine.local(
+      rootA: bob.path,
+      rootB: carol.path,
+      conflictRoot: p.join(temp.path, 'conflicts'),
+      snapshotBackupDir: snapshotBackupDir,
+      labelA: 'bob',
+      labelB: 'carol',
+    );
+    try {
+      await engineBC.scanBoth(createIfMissing: true);
+      final loaded = await engineBC.loadSnapshots();
+      await engineBC.execute(
+        engineBC.planFromSnapshots(loaded.a.snapshot!, loaded.b.snapshot!),
+        aSnapshot: loaded.a.snapshot!,
+        bSnapshot: loaded.b.snapshot!,
+      );
+    } finally {
+      await engineBC.dispose();
+    }
+
+    final preview = await withEngine((engine) async {
+      await engine.scanSide(left: false);
+      return planNow(engine);
+    });
+
+    final action = preview.plan.actions.singleWhere(
+      (action) => action.path == 'new.txt',
+    );
+    expect(action.kind, SyncActionKind.createLeft);
+    expect(preview.plan.actions.any((action) => action.isDelete), isFalse);
+  });
+
   test('sync never scans: edits stay invisible until refreshed', () async {
     await _file(alice, 'doc.txt').writeAsString('v1\n');
     await withEngine((engine) async {

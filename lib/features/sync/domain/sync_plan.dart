@@ -209,7 +209,11 @@ final class SyncPlanner {
 
       if (ae != null) {
         // B is missing.
-        if (ke == null) {
+        if (keB == null) {
+          // B's base never knew this path, so B cannot have deleted it: A
+          // created it, possibly after another peer handed it over. The two
+          // bases can disagree because a base is stored per device, not per
+          // pair, and a sync with a third device rewrites it.
           actions.add(
             SyncAction(
               kind: SyncActionKind.createRight,
@@ -242,7 +246,10 @@ final class SyncPlanner {
 
       // A is missing, B exists.
       final bEntry = be!;
-      if (ke == null) {
+      if (keA == null) {
+        // A's base never knew this path, so A cannot have deleted it: B
+        // created it, possibly while syncing with a third device. Downloading
+        // is always safe here; deleting would drop files A never had.
         actions.add(
           SyncAction(
             kind: SyncActionKind.createLeft,
